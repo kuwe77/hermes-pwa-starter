@@ -14,8 +14,6 @@ It runs on your Mac, talks to the Hermes you already have, and installs on an iP
 
 ## Hermes asks, you tap, it goes on
 
-<img src="docs/images/approve.gif" width="300" align="right" alt="A chat where Hermes asks to publish a website. A tap on Allow once, then Hermes runs the command and reports back">
-
 When Hermes needs your OK, the question comes to your phone with the exact command it wants to run.
 
 1. You get an alert, even with the app closed.
@@ -26,7 +24,9 @@ If you do not answer, the alert repeats. You choose how often, and when it must 
 
 Questions work the same way. Pick one of the answers Hermes offers, or type your own.
 
-<br clear="both">
+<p align="center">
+  <img src="docs/images/approve.gif" width="300" alt="A chat where Hermes asks to publish a website. A tap on Allow once, then Hermes runs the command and reports back">
+</p>
 
 ## What you get
 
