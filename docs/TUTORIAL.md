@@ -30,7 +30,7 @@ Rules
 - If a port is taken or a step fails, stop and tell me what you saw. Do not remove or replace something that is already running.
 
 Steps
-1. Check: which system this is (Linux, macOS or Windows), Node.js 26 or newer, your own version 1.0 or newer, and Tailscale signed in. List what is missing. On Linux, ask me if I already ran this, because only I can: sudo tailscale set --operator=$USER
+1. Check: which system this is (Linux, macOS or Windows), Node.js 26 or newer, your own version 1.0 or newer, about 700 MB of free memory (with swap), and Tailscale signed in. List what is missing. On Linux, ask me if I already ran this, because only I can: sudo tailscale set --operator=$USER
 2. Clone it to the folder hermes-pwa-starter in my home folder, and in it run: npm ci
 3. Run: npm run setup
    Then open .hermes-pwa/config.json in my home folder and show me what it filled in. Make sure "userId" under "telegram" is the id of the person sending you this message, also when it was left empty. Only that person can get a sign-in code.

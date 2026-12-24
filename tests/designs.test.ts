@@ -17,7 +17,7 @@ const { PLACES } = await import('../src/designs/nav.ts');
 const topic = (id: string, name: string, o: Partial<Topic> = {}) => ({ id, kind: 'topic', threadId: id, name, color: '#888', sessionId: 's', lockedTo: null, model: null, turn: 'idle', turnStartedAt: null, unread: 0, openCards: 0, last: null, pinned: false, archived: false, muted: false, ...o }) as Topic;
 const topics = [topic('dm', 'Hermes', { kind: 'dm' }), topic('t:1', 'Payment', { unread: 3 }), topic('t:2', 'Meta Ads', { turn: 'working' }), topic('t:3', 'Quotation', { turn: 'waiting' })];
 const card = (id: string, title: string) => ({ id, source: 'mail', topicId: 't:1', title, body: '', media: [], actions: [{ id: 'y', label: 'Yes', style: 'primary', kind: 'press' }], state: 'open', result: null, needsYou: true, liveUntil: null, snoozedUntil: null, createdAt: Date.now() - 6e4, updatedAt: 1 });
-Object.assign(useApp.getInitialState(), { topics, open: [card('c1', 'Pay the invoice?'), card('c2', 'Send the draft?')], synced: true });
+Object.assign(useApp.getInitialState(), { topics, open: [{ ...card('c1', 'Pay the invoice?'), createdAt: Date.now() }, { ...card('c2', 'Send the draft?'), createdAt: Date.now() - 60_000 }], synced: true });
 const frame = (d: Design, o: object = {}) => draw(h(d.Frame, { path: '/', topic: null, view: 'home', wide: false, banner: null, bare: false, waiting: 2, chat: null, page: null, ...o } as never));
 const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 

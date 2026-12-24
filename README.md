@@ -97,6 +97,7 @@ You need:
 - a computer that stays on, with Hermes 1.0 or newer running on it, not inside Docker
 - [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26 or newer
 - [Tailscale](https://tailscale.com/download) on that computer and on your phone, signed in to the same account, with MagicDNS and HTTPS Certificates turned on in its admin page, under DNS
+- about 700 MB of free memory while it installs. On a small server with 1 GB, add swap first
 - optional: `ffmpeg`, for pictures of videos in Files
 
 On Linux, allow your own user to open an address, once:
@@ -225,7 +226,13 @@ Your settings and copies of files stay in `.hermes-pwa` in your home folder unti
 
 ## What is tested where
 
-The tests, the build and a full install and removal run by themselves on Linux, macOS and Windows after every change. Tailscale and Hermes are stand-ins there. With a real Hermes and a real phone, only macOS and iPhone are used every day. If something is off on your system, please open an issue.
+| System | Tested so far |
+| --- | --- |
+| macOS | All tests, installing, updating and removing. A real Hermes and a real iPhone use it every day. |
+| Linux | All tests, installing, updating and removing on Debian 13 with systemd. Tailscale and Hermes were stand-ins. |
+| Windows | Written for it and reviewed, but not yet run on a real Windows computer. Please open an issue to say how it went. |
+
+Android has not been tried on a real phone yet either.
 
 ## Licence
 
