@@ -71,7 +71,7 @@ This is a community project. It is not made or supported by Nous Research.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   phone["Your phone"]
   subgraph mac["Your Mac"]
     app["Hermes PWA"] <-->|"local only"| hermes["Your Hermes<br/>chats, jobs, files"]
