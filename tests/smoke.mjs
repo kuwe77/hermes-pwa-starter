@@ -9,7 +9,9 @@ import path from 'node:path';
 const data = path.join(os.homedir(), '.hermes-pwa'); const win = process.platform === 'win32';
 if (process.env.CI !== 'true' || fs.existsSync(data)) { console.error('This is only for a throwaway computer without the app on it.'); process.exit(1); }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa smoke ')); const state = path.join(tmp, 'serve.json'); const fake = path.join(tmp, 'fake.cjs');
-fs.copyFileSync(process.execPath, path.join(tmp, win ? 'tailscale.exe' : 'tailscale'));
+// A second name for Node.js where that works, because a copy takes over 100 MB, and /tmp is often memory.
+const twin = path.join(tmp, win ? 'tailscale.exe' : 'tailscale'); try { fs.linkSync(process.execPath, twin); } catch { fs.copyFileSync(process.execPath, twin); }
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* still in use on Windows */ } });
 fs.writeFileSync(fake, `const p=require('node:path'),fs=require('node:fs');if(/^tailscale/i.test(p.basename(process.execPath))){const a=process.argv.slice(1).map((x,i)=>i?x:p.basename(x));const f=${JSON.stringify(state)};
 if(a[0]==='status')console.log('{"Self":{"DNSName":"box.tail0000.ts.net."}}');else if(a[1]==='status')console.log(fs.existsSync(f)?fs.readFileSync(f,'utf8'):'{}');else if(a.at(-1)==='off')fs.rmSync(f);
 else{const n=a[2].split('=')[1];fs.writeFileSync(f,JSON.stringify({TCP:{[n]:{HTTPS:true}},Web:{['box.tail0000.ts.net:'+n]:{Handlers:{'/':{Proxy:a[3]}}}}}))}process.exit(0)}`);

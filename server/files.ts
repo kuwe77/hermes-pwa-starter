@@ -30,6 +30,7 @@ const UPLOAD_MAX = 120 * MB;
 /** Hermes takes a picture of up to 25 MB. */
 const PICTURE_MAX = 20 * MB;
 const TEXT_MAX = 400 * 1024;
+/** Room that is always left on the disk: 2 GB, or a tenth of a small one. */
 const DISK_RESERVE = 2048 * MB;
 const DAY = 86_400_000;
 const STORE = path.join(DATA_DIR, 'files');
@@ -244,7 +245,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
     else { fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 }); fs.chmodSync(tmp, 0o600); fs.renameSync(tmp, dest); }
     return dest;
   }
-  const roomFor = (size: number) => { const s = fs.statfsSync(DATA_DIR); return s.bavail * s.bsize > DISK_RESERVE + size; };
+  const roomFor = (size: number) => { const s = fs.statfsSync(DATA_DIR); return s.bavail * s.bsize > Math.min(DISK_RESERVE, (s.blocks * s.bsize) / 10) + size; };
 
   function capture(input: string, meta: Meta): string | null {
     if (typeof input !== 'string' || input.includes('\0') || input.length > 1024) return null;

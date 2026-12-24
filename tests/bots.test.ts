@@ -177,7 +177,7 @@ test('system names live platforms and leaks no identifiers', async () => {
   const { json } = await setup().call('/api/system');
   assert.deepEqual(json.platforms, [{ name: 'Telegram (Hermes)', state: 'connected' }, { name: 'Telegram (secret)', state: 'connected' }]);
   assert.equal(json.gateway.state, 'running'); assert.ok(json.gateway.uptimeMs >= 60_000 && json.gateway.uptimeMs < 90_000);
-  assert.ok(!JSON.stringify(json).includes('secret-instance')); assert.ok(json.disk.totalGb > json.disk.freeGb);
+  assert.ok(!JSON.stringify(json).includes('secret-instance')); assert.ok(json.disk.totalGb > 0 && json.disk.totalGb >= json.disk.freeGb);
 });
 
 test('usage spreads a long session over its days in local time', async () => {

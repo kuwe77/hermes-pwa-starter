@@ -75,7 +75,7 @@ function linux(home: string): Service {
       // Lets the app run while nobody is signed in to the computer, such as after a restart.
       const stays = root || quiet(() => run('loginctl', ['enable-linger', os.userInfo().username]));
       if (stays && !root) for (let i = 0; i < 20 && !fs.existsSync(`${at}/bus`); i++) wait(250);
-      try { ctl('daemon-reload'); ctl('enable', name); ctl('restart', name); } catch (e) { throw new Error(`systemd did not start the app: ${said(e)}\nIf this computer has no systemd, keep "npm start" running with what it does have. The address is already open.`); }
+      try { ctl('daemon-reload'); ctl('enable', name); ctl('restart', name); } catch (e) { throw new Error(`systemd did not start the app: ${said(e)}\n${!root && fs.existsSync('/run/systemd/system') && !fs.existsSync(`${at}/bus`) ? 'Your user has no systemd session here. On Debian or Ubuntu, run "sudo apt install dbus-user-session", restart the computer, and install again.' : 'If this computer has no systemd, keep "npm start" running with what it does have.'} The address is already open.`); }
       if (!stays) return `The app stops when you sign out of this computer. To keep it running: sudo loginctl enable-linger ${os.userInfo().username}`;
     },
   };
