@@ -228,7 +228,7 @@ Your settings and copies of files stay in `.hermes-pwa` in your home folder unti
 
 | System | Tested so far |
 | --- | --- |
-| macOS | All tests, installing, updating and removing. A real Hermes and a real iPhone use it every day. |
+| macOS | All tests, installing, updating and removing, with stand-ins for Tailscale and the background service. The private app this one comes from runs every day with a real Hermes and an iPhone. |
 | Linux | All tests, installing, updating and removing on Debian 13 with systemd. Tailscale and Hermes were stand-ins. |
 | Windows | Written for it and reviewed, but not yet run on a real Windows computer. Please open an issue to say how it went. |
 
