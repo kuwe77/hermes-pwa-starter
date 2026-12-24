@@ -1,0 +1,75 @@
+import { api } from './api.ts';
+import { hold } from './shell.ts';
+export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number }
+/** Records one voice note. iOS gives mp4, Chrome webm; both go up as they are. Null when they left before the microphone opened. */
+export async function record(still: () => boolean = () => true): Promise<Recorder | null> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  if (!still()) { stream.getTracks().forEach((t) => t.stop()); return null; }
+  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)); const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(1000); const m = meter(stream); const free = hold();
+  const end = () => { free(); stream.getTracks().forEach((t) => t.stop()); m.close(); };
+  let done = false; // a finished note must survive the screen letting go of it
+  return { level: m.level, cancel() { if (done) return; done = true; rec.onstop = null; if (rec.state !== 'inactive') rec.stop(); end(); }, stop: () => new Promise((ok) => { done = true; rec.onstop = () => { end(); ok(new Blob(parts, { type: rec.mimeType || 'audio/mp4' })); }; if (rec.state === 'inactive') rec.onstop(new Event('stop')); else rec.stop(); }) };
+}
+export function meter(stream: MediaStream) {
+  const ac = new AudioContext(); const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
+  return { close: () => void ac.close().catch(() => {}), level: () => { an.getByteTimeDomainData(buf); let s = 0; for (const b of buf) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / buf.length) / 34); } };
+}
+export async function transcribe(b: Blob): Promise<string> { const f = new FormData(); f.append('audio', b, b.type.includes('webm') ? 'note.webm' : 'note.m4a'); return (await api<{ text: string }>('/api/voice/transcribe', { form: f })).text; }
+export const micError = (e: unknown) => { const n = (e as Error)?.name; return n === 'NotAllowedError' ? 'Microphone is off for Hermes. Turn it on in iPhone Settings.' : n === 'NotFoundError' ? 'No microphone found.' : (e as Error)?.message || 'Could not start the microphone.'; };
+
+export type Said = { id: string; role: 'you' | 'assistant'; text: string };
+/** One phone call and everything it holds open. `over` is final: whatever is still on its way when they hang up is closed as it arrives. */
+export interface Talk { topicId: string; over: boolean; muted: boolean; mic: MediaStream | null; pc: RTCPeerConnection | null; dc: RTCDataChannel | null; meters: ReturnType<typeof meter>[]; wake: { release(): Promise<void>; released?: boolean } | null; callId: string; began: number; said: Said[] }
+export const newTalk = (topicId: string): Talk => ({ topicId, over: false, muted: false, mic: null, pc: null, dc: null, meters: [], wake: null, callId: '', began: 0, said: [] });
+export function mute(t: Talk, v: boolean) { t.muted = v; t.mic?.getAudioTracks().forEach((x) => { x.enabled = !v; }); }
+export function hangUp(t: Talk) {
+  t.over = true; t.dc?.close(); t.pc?.close(); t.mic?.getTracks().forEach((x) => x.stop()); t.meters.forEach((x) => x.close()); void t.wake?.release().catch(() => {});
+  t.dc = t.pc = t.mic = t.wake = null; t.meters = [];
+  if (!t.callId) return;
+  const body = JSON.stringify({ callId: t.callId, seconds: t.began ? Math.round((Date.now() - t.began) / 1000) : 0, transcript: t.said.map(({ role, text }) => ({ role, text })) }); t.callId = '';
+  // keepalive lets this outlive a page that is being closed; browsers refuse it above 64 KB.
+  void fetch('/api/voice/end', { method: 'POST', body, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', keepalive: new Blob([body]).size < 60_000 }).catch(() => {});
+}
+/** The system drops the lock each time the page is hidden, so this runs again whenever they come back. */
+export async function stayAwake(t: Talk) {
+  if (t.over || document.visibilityState !== 'visible' || (t.wake && !t.wake.released)) return;
+  const w = await (navigator as any).wakeLock?.request('screen').catch(() => null); if (!w) return;
+  if (t.over || (t.wake && !t.wake.released)) void w.release().catch(() => {}); else t.wake = w;
+}
+/** Opens a call. False when they hung up on the way; then nothing is left open and no session is kept. */
+export async function dial(t: Talk, on: { track(s: MediaStream): void; state(s: RTCPeerConnectionState): void; message(raw: string): void }): Promise<{ dialect: 'legacy' | 'ga'; briefing: string | null } | false> {
+  const gone = () => { if (t.over) hangUp(t); return t.over; };
+  t.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (gone()) return false;
+  mute(t, t.muted); const p = t.pc = new RTCPeerConnection(); t.mic.getTracks().forEach((x) => p.addTrack(x, t.mic!)); t.meters.push(meter(t.mic));
+  p.ontrack = (e) => { if (t.over) return; t.meters.push(meter(e.streams[0])); on.track(e.streams[0]); };
+  p.onconnectionstatechange = () => { if (!t.over) on.state(p.connectionState); };
+  const d = t.dc = p.createDataChannel('oai-events'); d.onmessage = (e) => { if (!t.over) on.message(String(e.data)); };
+  const offer = await p.createOffer(); if (gone()) return false; await p.setLocalDescription(offer); if (gone()) return false;
+  await new Promise<void>((ok) => { if (p.iceGatheringState === 'complete') return ok(); const w = setTimeout(ok, 2000); p.onicegatheringstatechange = () => { if (p.iceGatheringState === 'complete') { clearTimeout(w); ok(); } }; }); if (gone()) return false;
+  const r = await api<{ sdp: string; callId: string; dialect: 'legacy' | 'ga'; briefing: string | null }>('/api/voice/session', { json: { sdp: p.localDescription!.sdp, topicId: t.topicId } });
+  t.callId = r.callId; if (gone()) return false;
+  await p.setRemoteDescription({ type: 'answer', sdp: r.sdp }); return gone() ? false : r;
+}
+
+export interface Errand { item: string; note: string; sent: boolean; skip: number; behind: boolean; ended: boolean }
+/** What they asked for during one call. Hermes works through them in order, so each finished turn answers the oldest one. */
+export function errands() {
+  const q: Errand[] = [];
+  return {
+    add(item: string) { const e: Errand = { item, note: '', sent: false, skip: 0, behind: q.length > 0, ended: false }; q.push(e); return e; },
+    /** `busy`: a turn was already running when this went in. Unless it was one of ours, or it ended meanwhile, its answer belongs to someone else. */
+    sent(e: Errand, busy: boolean) { e.sent = true; if (busy && !e.behind && !e.ended) e.skip = 1; },
+    drop(e: Errand) { const i = q.indexOf(e); if (i < 0) return; q.splice(i, 1); if (!i && q[0]) q[0].behind = false; },
+    /** One turn ended. Returns the request it answers, if any. */
+    finished(): Errand | null { const e = q[0]; if (!e) return null; if (!e.sent) { e.ended = true; return null; } if (e.skip) { e.skip--; return null; } return q.shift()!; },
+    /** The one Hermes is on now. */
+    now: (): Errand | null => (q[0]?.sent && !q[0].skip ? q[0] : null),
+    first: (): Errand | null => q[0] ?? null,
+    waiting: () => q.length > 0 && q.every((e) => e.sent),
+    /** Everything left, when Hermes has gone quiet and no more turns are coming. */
+    rest: () => q.splice(0),
+  };
+}
+/** The topic they are on a call about right now, or empty. */
+export const talking = { topic: '' };

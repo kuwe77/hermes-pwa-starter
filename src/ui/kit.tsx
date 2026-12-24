@@ -1,0 +1,67 @@
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type TouchEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { create } from 'zustand';
+import { ChevronLeft, X } from 'lucide-react';
+import { Strokes } from './Mark.tsx';
+import { back } from '../lib/router.ts';
+import { useApp } from '../lib/store.ts';
+
+export function Bar({ title, sub, parent, children, lead }: { title: ReactNode; sub?: ReactNode; parent?: string; children?: ReactNode; lead?: ReactNode }) {
+  return <header className="bar" data-root={parent === undefined || undefined}>{parent !== undefined && <button className="ib" aria-label="Back" onClick={() => back(parent)}><ChevronLeft size={26} /></button>}{lead}<h1><div className="clip">{title}</div>{sub && <div className="sub clip">{sub}</div>}</h1>{children}</header>;
+}
+export function Screen({ bar, children, pad = true }: { bar: ReactNode; children: ReactNode; pad?: boolean }) {
+  return <section className="screen">{bar}<div className="scroll">{pad ? <div className="pad"><div className="col">{children}</div></div> : children}</div></section>;
+}
+/** Dialogs that are open, newest last. Everything behind the top one is inert, so notices have to be drawn inside it. */
+let layers: HTMLElement[] = []; const layerSubs = new Set<() => void>(); const setLayers = (n: HTMLElement[]) => { layers = n; layerSubs.forEach((f) => f()); };
+export function useDialog(ref: RefObject<HTMLDialogElement | null>) { useEffect(() => { const d = ref.current!; d.showModal(); setLayers([...layers, d]); return () => { setLayers(layers.filter((x) => x !== d)); d.close(); }; }, [ref]); }
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useDialog(ref);
+  // Drawn at the top of the page, so a sheet opened from a header does not take the header's colours.
+  return createPortal(<dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}><header><h2>{title}</h2><button className="ib" aria-label="Close" onClick={onClose}><X size={22} /></button></header><div className="scroll">{children}</div></dialog>, document.body);
+}
+/** Two-step button for anything public, paid or permanent. The second tap says what will happen. */
+export function Confirm({ text, yes, danger, onYes, onClose }: { text: string; yes: string; danger?: boolean; onYes: () => void; onClose: () => void }) {
+  return <Sheet title="Sure?" onClose={onClose}><p style={{ marginBottom: 18 }}>{text}</p><div style={{ display: 'grid', gap: 10 }}><button className="btn" data-v={danger ? 'dangerfill' : 'primary'} onClick={() => { onClose(); onYes(); }}>{yes}</button><button className="btn" onClick={onClose}>Not now</button></div></Sheet>;
+}
+/** Acts the moment the finger lifts. iOS makes a click out of a tap a little later, and drops it when the page is busy or something moves under the finger, which feels like a dead button. Mouse, keyboard and VoiceOver still arrive as a click. */
+export const press = (run: () => void) => ({
+  onClick: run,
+  onTouchEnd: (e: TouchEvent<HTMLElement>) => {
+    const t = e.changedTouches[0]; const r = e.currentTarget.getBoundingClientRect(); const near = 16;
+    if (!e.cancelable || e.touches.length || !t || t.clientX < r.left - near || t.clientX > r.right + near || t.clientY < r.top - near || t.clientY > r.bottom + near) return;
+    e.preventDefault(); run(); // no click follows, so it cannot land on what just opened
+  },
+});
+export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) { return <button className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)} />; }
+export function Seg<T extends string>({ value, options, set, label }: { value: T; options: [T, string][]; set: (v: T) => void; label: string }) { return <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => set(v)}>{l}</button>)}</div>; }
+export function Skeleton({ rows = 6, h = 60 }: { rows?: number; h?: number }) { return <div aria-hidden="true" style={{ display: 'grid', gap: 10 }}>{Array.from({ length: rows }, (_, i) => <div key={i} className="skel" style={{ height: h, opacity: 1 - i * 0.12 }} />)}</div>; }
+export function Empty({ title, children, mark, action }: { title: string; children?: ReactNode; mark?: boolean; action?: ReactNode }) { return <div className="empty">{mark && <Strokes size={44} />}<b>{title}</b>{children && <p>{children}</p>}{action}</div>; }
+export function Trouble({ error, retry }: { error: string; retry: () => void }) { return <Empty title="Could not load this" action={<button className="btn" onClick={retry}>Try again</button>}>{error}</Empty>; }
+const useOffer = create<{ now: { text: string; label: string; run: () => void } | null }>(() => ({ now: null })); let offerEnds: ReturnType<typeof setTimeout> | undefined;
+/** A notice with one thing to tap, such as Undo. */
+export function offer(text: string, label: string, run: () => void) { useOffer.setState({ now: { text, label, run } }); clearTimeout(offerEnds); offerEnds = setTimeout(() => useOffer.setState({ now: null }), 9000); }
+export function Toasts() {
+  const t = useApp((s) => s.toasts); const o = useOffer((s) => s.now); const top = useSyncExternalStore((f) => { layerSubs.add(f); return () => layerSubs.delete(f); }, () => layers.at(-1) ?? null, () => null);
+  const all = <div className="toasts" role="status" aria-live="polite">{o && <div className="toast" data-act="">{o.text}<button onClick={() => { useOffer.setState({ now: null }); o.run(); }}>{o.label}</button></div>}{t.map((x) => <div key={x.id} className="toast" data-c={x.bad ? 'bad' : undefined}>{x.text}</div>)}</div>;
+  return top ? createPortal(all, top) : all;
+}
+
+/** What a main page last showed, so coming back to it draws at once and then freshens up. Emptied on sign out. */
+const kept = new Map<string, unknown>();
+export const forgetPages = () => kept.clear();
+export async function warm<T>(keep: string, fn: () => Promise<T>) { if (!kept.has(keep)) await fn().then((d) => { if (!kept.has(keep)) kept.set(keep, d); }, () => {}); }
+/** Load once, reload on demand; keeps old data on screen while refreshing. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], keep?: string) {
+  const [data, setData] = useState<T | null>(() => (keep ? (kept.get(keep) as T) ?? null : null)); const [error, setError] = useState<string | null>(null); const [n, setN] = useState(0);
+  useEffect(() => { let on = true; fn().then((d) => { if (keep) kept.set(keep, d); if (on) { setData(d); setError(null); } }, (e) => { if (on) setError(e.message); }); return () => { on = false; }; }, [...deps, n]);
+  return { data, error, setData, reload: () => setN((x) => x + 1) };
+}
+const typed = new Map<string, unknown>();
+/** Something they are typing that must outlive its place on the page, such as when the design changes under it. Setting it back to its start forgets it. */
+export function useTyped<T>(id: string, start: T) { const [v, set] = useState<T>(() => (typed.has(id) ? (typed.get(id) as T) : start)); return [v, (n: T) => { if (n === start) typed.delete(id); else typed.set(id, n); set(n); }] as const; }
+/** Older Safari cannot grow a text box by itself. */
+export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, text: string) { useLayoutEffect(() => { const a = ref.current; if (!a || CSS.supports('field-sizing', 'content')) return; a.style.height = 'auto'; a.style.height = `${a.scrollHeight}px`; }, [ref, text]); }
+export function useNow(ms: number, on = true) { const [n, set] = useState(Date.now); useEffect(() => { if (!on) return; const t = setInterval(() => set(Date.now()), ms); return () => clearInterval(t); }, [ms, on]); return n; }
+export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } }

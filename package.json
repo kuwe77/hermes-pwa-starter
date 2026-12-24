@@ -1,0 +1,49 @@
+{
+  "name": "hermes-pwa",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A self-hosted phone app for your own Hermes agent: chats, questions, files, schedules, voice and alerts.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "dev:api": "node --watch server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "NODE_ENV=production node server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/isolate.ts --test 'tests/**/*.test.ts'",
+    "setup": "node bin/setup.ts",
+    "pair": "node bin/pair.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
+    "@hono/node-server": "^2.1.13",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "hono": "^5.0.5",
+    "sharp": "^0.35.6",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "@vitejs/plugin-react": "^6.3.1",
+    "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
+    "lucide-react": "^1.95.0",
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "zustand": "^5.1.1"
+  }
+}

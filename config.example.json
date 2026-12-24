@@ -1,0 +1,12 @@
+{
+  "origin": "https://your-mac.your-tailnet.ts.net:8447",
+  "port": 9140,
+  "owner": "Your name",
+  "assistant": "Hermes",
+  "language": "Speak the language I speak. Keep it short and casual.",
+  "telegram": { "userId": "", "groupId": "" },
+  "topics": { "12": "Ideas", "34": "Work" },
+  "bots": { "34": "work-bot" },
+  "privateBots": [],
+  "jobs": { "ab12cd34ef56": { "risk": "blocked", "effect": "Posts to your public account." } }
+}

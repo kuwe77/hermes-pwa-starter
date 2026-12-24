@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>Bot heads</title><body style="background:#04040a;color:#fff"><canvas id="c"></canvas><pre id="log">Drawing…</pre>
+<script type="module">
+// Draws every head in heads.json with head.frag, a few soft passes each, and hands the picture to serve.mjs.
+const N = Number(new URLSearchParams(location.search).get('size') || 600), PASS = 14; const only = new URLSearchParams(location.search).get('only')?.split(',');
+const c = document.getElementById('c'), log = document.getElementById('log'); c.width = c.height = N; const g = c.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
+const make = (type, text) => { const s = g.createShader(type); g.shaderSource(s, text); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) { log.textContent = g.getShaderInfoLog(s); throw Error('shader'); } return s; };
+const p = g.createProgram(); g.attachShader(p, make(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 v=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(v,0,1);}')); g.attachShader(p, make(g.FRAGMENT_SHADER, await (await fetch('head.frag')).text())); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) { log.textContent = g.getProgramInfoLog(p); throw Error('link'); } g.useProgram(p);
+const u = (n) => g.getUniformLocation(p, n); const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2); const buf = new Uint8Array(N * N * 4);
+for (const [name, h] of Object.entries(await (await fetch('heads.json')).json())) {
+  if (only && !only.includes(name)) continue; const sum = new Float32Array(N * N * 4); const t0 = performance.now(); g.viewport(0, 0, N, N); g.uniform2f(u('res'), N, N); for (const k of ['body', 'ears', 'hat', 'pin']) g.uniform1i(u(k), h[k]); for (const k of ['col', 'col2', 'col3']) g.uniform3f(u(k), ...lin(h[k]));
+  for (let i = 0; i < PASS; i++) { g.uniform2f(u('jit'), ((i * 0.618034) % 1) - 0.5, (i + 0.5) / PASS - 0.5); g.drawArrays(g.TRIANGLES, 0, 3); g.readPixels(0, 0, N, N, g.RGBA, g.UNSIGNED_BYTE, buf); for (let k = 0; k < sum.length; k += 4) if (buf[k + 3]) { sum[k] += buf[k]; sum[k + 1] += buf[k + 1]; sum[k + 2] += buf[k + 2]; sum[k + 3]++; } }
+  const out = new Uint8Array(N * N * 4); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const a = (y * N + x) * 4, b = ((N - 1 - y) * N + x) * 4, n = sum[a + 3]; if (n) { for (let k = 0; k < 3; k++) out[b + k] = Math.round(sum[a + k] / n); out[b + 3] = Math.round((n / PASS) * 255); } }
+  const r = await fetch(`/save?${name}&${N}`, { method: 'POST', body: out }); log.textContent += `\n${name}: ${r.ok ? `${Math.round(performance.now() - t0)} ms` : 'could not be saved'}`; await new Promise((r) => setTimeout(r));
+}
+log.textContent += '\nDone';
+</script>

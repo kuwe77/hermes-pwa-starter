@@ -1,0 +1,13 @@
+{
+  "id": "/", "name": "Hermes", "short_name": "Hermes", "description": "Talk to Hermes", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#285d8a", "theme_color": "#285d8a", "orientation": "any", "lang": "en",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Needs you", "url": "/inbox" }, { "name": "Call Hermes", "url": "/call/dm" }, { "name": "Today", "url": "/today" }
+  ],
+  "share_target": { "action": "/share", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "files", "accept": ["image/*", "video/*", "audio/*", "application/pdf", "text/*", "*/*"] }] } }
+}

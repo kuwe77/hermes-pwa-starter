@@ -1,0 +1,17 @@
+{
+  "owner": "Sam",
+  "assistant": "Hermes",
+  "telegram": {
+    "userId": "111111111",
+    "groupId": "-1001111111111"
+  },
+  "topics": {
+    "12": "Ideas"
+  },
+  "bots": {
+    "34": "dev"
+  },
+  "privateBots": [
+    "secret"
+  ]
+}

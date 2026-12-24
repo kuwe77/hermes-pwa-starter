@@ -1,0 +1,12 @@
+node_modules
+dist/
+dist.next/
+dist.old/
+.env*
+*.log
+.DS_Store
+*.db
+*.db-*
+# Yours, never for a public place
+/config.json
+.impeccable/

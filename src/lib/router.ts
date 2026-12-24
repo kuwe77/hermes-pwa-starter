@@ -1,0 +1,35 @@
+import { useSyncExternalStore, type MouseEvent } from 'react';
+const subs = new Set<() => void>();
+let depth = 0;
+const tell = () => subs.forEach((f) => f());
+addEventListener('popstate', () => { depth = Math.max(0, depth - 1); tell(); });
+export function go(to: string, replace = false) { if (to === location.pathname + location.search) return; replace ? history.replaceState(null, '', to) : (depth++, history.pushState(null, '', to)); tell(); }
+/** Back to where they came from; opened from a notification there is nowhere, so use the parent. */
+export function back(parent = '/') { depth > 0 ? history.back() : go(parent, true); }
+export const usePath = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => location.pathname + location.search, () => location.pathname + location.search);
+export const link = (to: string) => ({ href: to, onClick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); } });
+
+export const useParam = (name: string) => new URLSearchParams(usePath().split('?')[1] ?? '').get(name);
+export const useCardParam = () => useParam('card');
+
+/** Leaving the call screen hangs up. An alert for the topic they are talking in only brings its card onto the call; any other one waits for them to say so. */
+export function fromAlert(url: string, talking: string): { go: string } | { stay: string } | { ask: string } {
+  if (!talking) return { go: url };
+  const [path, query = ''] = url.split('?'); const card = new URLSearchParams(query).get('card'); const call = `/call/${encodeURIComponent(talking)}`;
+  let topic = ''; try { topic = decodeURIComponent(/^\/t\/([^/]+)$/.exec(path)?.[1] ?? ''); } catch {}
+  return topic === talking ? { stay: card ? `${call}?card=${encodeURIComponent(card)}` : call } : { ask: url };
+}
+/** A phone turned sideways can cross this line, and the CSS changes layout at the same moment. */
+const WIDE = '(min-width: 900px)';
+export const useWide = () => useSyncExternalStore((f) => { const q = matchMedia(WIDE); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, () => matchMedia(WIDE).matches, () => matchMedia(WIDE).matches);
+/** What the keyboard leaves visible. Null while they are zoomed in: that also shrinks the visual viewport, and the app must not shrink with it. */
+/** On the Home Screen, iOS sometimes measures the page without the strip behind the clock, which leaves a gap under the tabs. The real screen height is then the honest one. */
+export function screenRoom(w: { iosApp: boolean; width: number; height: number; screenW: number; screenH: number }): number {
+  const turned = w.width > w.height; const W = turned ? Math.max(w.screenW, w.screenH) : Math.min(w.screenW, w.screenH); const H = turned ? Math.min(w.screenW, w.screenH) : Math.max(w.screenW, w.screenH);
+  return w.iosApp && Math.abs(W - w.width) < 1 && H > w.height && H - w.height <= 100 ? H : w.height;
+}
+export function roomLeft(v: { height: number; offsetTop: number; scale: number }, full: number, real = full): { vh: number; kb: number; typing: boolean } | null {
+  if (v.scale > 1.01) return null;
+  const typing = v.height < full - 120;
+  return { vh: !typing && real > full ? real : v.height, kb: Math.max(0, Math.round(full - v.height - v.offsetTop)), typing };
+}

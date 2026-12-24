@@ -1,0 +1,202 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { ArrowDown, ArrowUp, BellOff, BookText, Bookmark, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, CornerUpLeft, Cpu, FileText, FolderOpen, Languages, Mic, MoreHorizontal, NotebookPen, Phone, Pin, Plus, RotateCcw, Shapes, SquarePen, Trash2, X, Zap } from 'lucide-react';
+import type { MediaItem, Message, TimelineItem, TimelinePage, ToolStep, Topic } from '../../shared/types.ts';
+import type { Re } from '../../shared/reply.ts';
+import { api, ApiFail } from '../lib/api.ts';
+import { addWords, draft, edit, fit, MAX_FILES, putBack, useDraft, type Att } from '../lib/draft.ts';
+import { usePart } from '../lib/design.ts';
+import { go, useCardParam, useParam } from '../lib/router.ts';
+import { attempt, dropUnsent, key, loadFeed, loadTurn, onLive, openFeed, send, toast, useApp } from '../lib/store.ts';
+import { clock, day, dayKey, full, hourOf, took } from '../lib/time.ts';
+import { micError, record, transcribe, type Recorder } from '../lib/voice.ts';
+import { CardView } from '../ui/CardView.tsx';
+import { Bar, Confirm, copy, Empty, offer, press, Sheet, Skeleton, Switch, Trouble, useGrow, useLoad, useNow } from '../ui/kit.tsx';
+import { Wave } from '../ui/Wave.tsx';
+import { Markdown } from '../ui/Markdown.tsx';
+import { Media } from '../ui/Media.tsx';
+import { Quoted, Replying, reOf, seek, useSwipe } from '../ui/Reply.tsx';
+import { EventRow } from './Events.tsx';
+
+const E = encodeURIComponent;
+/** Stays at the newest line, and stays put when older pages arrive above. */
+function useEnd(items: unknown, loaded: unknown) {
+  const box = useRef<HTMLDivElement>(null); const stick = useRef(true); const older = useRef(false); const prevH = useRef(0);
+  const toEnd = useCallback((smooth = false) => { const b = box.current; if (b) b.scrollTo({ top: b.scrollHeight, behavior: smooth ? 'smooth' : 'instant' }); }, []);
+  useLayoutEffect(() => { const b = box.current; if (!b) return; if (older.current) { b.scrollTop += b.scrollHeight - prevH.current; older.current = false; } else if (stick.current) toEnd(); }, [items, toEnd]);
+  useEffect(() => { const b = box.current; if (!b) return; const ro = new ResizeObserver(() => { if (stick.current) toEnd(); }); ro.observe(b); if (b.firstElementChild) ro.observe(b.firstElementChild); return () => ro.disconnect(); }, [toEnd, loaded]);
+  /** Call on scroll. Returns how far the end is. */
+  const moved = (more: (() => Promise<unknown>) | null) => { const b = box.current!; const gap = b.scrollHeight - b.scrollTop - b.clientHeight; stick.current = gap < 90; if (b.scrollTop < 500 && more && !older.current) { older.current = true; prevH.current = b.scrollHeight; void more().then(() => setTimeout(() => { older.current = false; }, 400)); } return gap; };
+  return { box, stick, toEnd, moved };
+}
+export function Chat({ id }: { id: string }) { const sid = useParam('session'); const at = useParam('at'); return sid || at ? <Past key={`${sid}|${at}`} topicId={id} sid={sid} /> : <Room id={id} />; }
+
+/** Looking back: an older session, one moment in a topic, or an old chat with no topic. Read only, never live, and never marks anything as read. */
+export function Past({ topicId, sid }: { topicId?: string; sid?: string | null }) {
+  const topic = useApp((s) => s.topics?.find((t) => t.id === topicId)); const at = Number(useParam('at')) || null; const [page, setPage] = useState<TimelinePage | null>(null); const [err, setErr] = useState(''); const [menu, setMenu] = useState<Message | null>(null); const { box, moved } = useEnd(page?.items, !!page);
+  const load = async (before: number | null) => {
+    const q = new URLSearchParams(); if (before) q.set('before', String(before)); if (topicId && sid) q.set('session', sid);
+    try { const p = await api<TimelinePage>(`${topicId ? `/api/topics/${E(topicId)}` : `/api/sessions/${E(sid!)}`}/timeline?${q}`); setErr(''); setPage((o) => (o && before !== first ? { items: [...p.items.filter((i) => !o.items.some((x) => key(x) === key(i))), ...o.items], before: p.before } : p)); } catch (e) { setErr((e as Error).message); }
+  };
+  const first = at ? at + 1 : null; useEffect(() => { void load(first); }, []);
+  useEffect(() => onLive((e) => { if (e.type === 'card') setPage((o) => o && { ...o, items: o.items.map((i) => (i.type === 'card' && i.card.id === e.card.id ? { ...i, card: e.card } : i)) }); }), []);
+  const hit = at ? page?.items.findLast((i) => i.at === at) : undefined; const from = page?.items[0]?.at; const live = topicId && `/t/${E(topicId)}`;
+  return <section className="chat"><Bar parent={live ?? '/search'} title={topic?.name ?? (topicId ? ' ' : 'Old chat')} sub={sid ? 'Older session, read only' : 'Looking back, read only'} />
+    <div ref={box} className="scroll feed" onScroll={() => moved(page?.before ? () => load(page.before) : null)}><div className="inner">{!page ? (err ? <Trouble error={err} retry={() => void load(first)} /> : <Skeleton rows={5} h={72} />) : !page.items.length ? <Empty title="Nothing here">No messages are left from this one.</Empty> : <>{page.before && <p className="day">Loading earlier</p>}<Feed items={page.items} onMenu={setMenu} topicId={topicId ?? ''} onSeek={(re) => seek(page.items, re)} hit={hit && key(hit)} /></>}</div></div>
+    <div className="pastbar"><span className="mid sm">{at ? `Up to ${full(at)}` : from ? `From ${full(from)}` : ''}</span>{live ? <button className="btn" data-v="primary" onClick={() => go(live, true)}>{sid ? 'Back to now' : 'Go to latest'}</button> : <button className="btn" data-v="primary" onClick={() => go('/', true)}>Go to chats</button>}</div>
+    {menu && <MsgMenu m={menu} topicId={topicId} onClose={() => setMenu(null)} />}
+  </section>;
+}
+function Room({ id }: { id: string }) {
+  const Lead = usePart('Lead');
+  const topic = useApp((s) => s.topics?.find((t) => t.id === id)); const feed = useApp((s) => s.feeds[id]); const ready = useApp((s) => !!s.topics && s.synced > 0); /* The list kept on the phone may not have a new topic yet. */
+  const { box, stick, toEnd, moved } = useEnd(feed?.items, feed?.loaded); const [away, setAway] = useState(false); const [menu, setMenu] = useState<Message | null>(null); const [info, setInfo] = useState(false);
+  useLayoutEffect(() => { stick.current = true; openFeed(id); }, [id]); useEffect(() => { void loadFeed(id); void loadTurn(id); }, [id]);
+  const count = feed?.items.length ?? 0; const lastKey = count && !feed!.stale ? key(feed!.items[count - 1]) : '';
+  useEffect(() => { if (!lastKey) return; const mark = () => { if (document.visibilityState === 'visible') void api(`/api/topics/${E(id)}/read`, { method: 'POST' }).catch(() => {}); }; mark(); document.addEventListener('visibilitychange', mark); return () => document.removeEventListener('visibilitychange', mark); }, [id, lastKey]);
+  // From an alert: bring that card into view once, then leave the scroll alone.
+  const want = useCardParam(); const shown = useRef('');
+  useEffect(() => { if (!want || shown.current === want || !feed?.loaded) return; const el = document.getElementById(`card-${want}`); if (!el) return; shown.current = want; stick.current = false; el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }, [want, feed]);
+  const items = useRef(feed?.items); items.current = feed?.items; const find = useCallback((re: Re) => { stick.current = false; seek(items.current ?? [], re); }, [stick]);
+  /** Straight to typing, and in the same breath as the touch: iOS only brings the keyboard up then. A question Hermes is waiting on has its own box, and only that one reaches Hermes now. */
+  const reply = useCallback((k: string) => {
+    const i = items.current?.find((x) => key(x) === k); if (!i) return;
+    const own = i.type === 'card' && i.card.source === 'question' && i.card.state === 'open' && i.card.reply ? document.getElementById(`card-${k}`)?.querySelector<HTMLTextAreaElement>('.replybox textarea') : null;
+    if (!own) flushSync(() => edit(id, { re: reOf(i) })); (own ?? document.querySelector<HTMLTextAreaElement>('.compose form textarea'))?.focus();
+  }, [id]);
+  const mark = useSwipe(box, reply, !ready || !!topic);
+  const onScroll = () => setAway(moved(feed?.before ? () => loadFeed(id, true) : null) > 500);
+  if (ready && !topic) return <section className="screen"><Bar title="Not found" parent="/" /><Empty title="That topic is not here">It may have been removed from Hermes.</Empty></section>;
+  return <section className="chat">
+    <Bar parent="/" lead={Lead && <Lead id={id} />} title={<button style={{ fontWeight: 'inherit', font: 'inherit', maxWidth: '100%' }} className="clip" onClick={() => setInfo(true)}>{topic?.name ?? ' '}</button>} sub={topic ? <Sub topic={topic} /> : ' '}><button className="ib" aria-label="Call about this" onClick={() => go(`/call/${E(id)}`)}><Phone size={22} /></button><button className="ib" aria-label="Topic options" onClick={() => setInfo(true)}><MoreHorizontal size={24} /></button></Bar>
+    <div ref={box} className="scroll feed" onScroll={onScroll}><div className="inner">{mark}
+      {!feed?.loaded ? (feed?.error ? <Trouble error={feed.error} retry={() => void loadFeed(id)} /> : <Skeleton rows={5} h={72} />) : <>{feed.before && <p className="day">Loading earlier</p>}{!feed.items.length && <Empty mark title="Say something to Hermes">Type below, hold a voice note or call.</Empty>}<Feed items={feed.items} onMenu={setMenu} topicId={id} onReply={reply} onSeek={find} /><Live id={id} /></>}
+    </div></div>
+    <Composer id={id} away={away} toEnd={() => { stick.current = true; toEnd(true); }} notes={!!topic?.notesOnly} onSeek={find} onSent={() => { stick.current = true; }} />
+    {menu && <MsgMenu m={menu} topicId={id} onReply={reply} onClose={() => setMenu(null)} />}{info && topic && <TopicInfo id={id} onClose={() => setInfo(false)} />}
+  </section>;
+}
+function Sub({ topic }: { topic: { model: string | null; notesOnly: boolean; lockedTo: string | null; kind: string } }) { return <>{topic.notesOnly ? 'Notes only, Hermes will not reply' : [topic.lockedTo && `Works on ${topic.lockedTo}`, topic.model, topic.kind === 'app' && 'App only'].filter(Boolean).join(', ') || (topic.kind === 'dm' ? 'Direct chat' : 'Shared with Telegram')}</>; }
+
+interface Acts { onMenu: (m: Message) => void; onSeek: (re: Re) => void; /** Missing where they can only read. */ onReply?: (id: string) => void }
+function Feed({ items, topicId, hit, ...acts }: { items: TimelineItem[]; topicId: string; hit?: string } & Acts) {
+  let last = ''; let who = '';
+  return <>{items.map((i) => { const d = dayKey(i.at); const sep = d !== last; last = d; const w = i.type === 'message' ? i.message.role : i.type; const change = w !== who || sep; who = w; return <div key={key(i)} className={hit === key(i) ? 'hit' : undefined} style={hit === key(i) ? undefined : { display: 'contents' }}>{sep && <div className="day">{day(i.at)}</div>}{i.type === 'card' ? <div data-re={key(i)} style={{ margin: '14px 0 6px', maxWidth: 560, width: '100%' }}><CardView card={i.card} onReply={acts.onReply} /></div> : i.type === 'event' ? <div className="list" data-re={key(i)} style={{ margin: '10px 0 4px', maxWidth: 560, width: '100%' }}><EventRow e={i.event} here onReply={acts.onReply} /></div> : <Bubble m={i.message} change={change} topicId={topicId} {...acts} />}</div>; })}</>;
+}
+function Bubble({ m, change, onMenu, onSeek, onReply, topicId }: { m: Message; change: boolean; topicId: string } & Acts) {
+  const Face = usePart('Face');
+  const cls = `msg ${m.role === 'you' ? 'you' : 'assistant'}${change ? ' turnchange' : ''}`;
+  if (m.role === 'you') return <div className={cls} data-re={m.id} data-d={m.delivery} data-long={m.text.length > 120 || m.text.includes('\n') || undefined}><Media items={m.media} />{(m.text || m.re) && <div className="bub" onContextMenu={(e) => { e.preventDefault(); onMenu(m); }}>{m.re && <Quoted re={m.re} onSeek={onSeek} />}{m.text && <Markdown text={m.text} />}</div>}<span className="meta">{m.via === 'voice' && <Mic size={12} aria-label="By voice" />}{m.delivery === 'failed' ? <><button style={{ color: 'var(--bad-ink)', fontWeight: 650, display: 'flex', gap: 4, alignItems: 'center', minHeight: 44 }} onClick={() => void send(topicId, m.text, { clientId: m.clientId, media: m.media, fileIds: m.media.map((x) => x.fileId), re: m.re })}><RotateCcw size={14} />Not sent. Try again</button><button style={{ fontWeight: 650, minHeight: 44, padding: '0 8px' }} onClick={() => dropUnsent(topicId, m.clientId!)}>Remove</button></> : m.delivery === 'sending' ? 'Sending' : clock(m.at)}{m.id.startsWith('m:') && m.text && <button className="ib small" aria-label="Message options" onClick={() => onMenu(m)}><MoreHorizontal size={16} /></button>}</span></div>;
+  return <div className={cls} data-re={m.id}>{change && Face && <Face id={topicId} />}{m.text && <Markdown text={m.text} />}<Media items={m.media} />{m.failed && <p className="sm" style={{ color: 'var(--bad-ink)' }}>This turn did not finish.</p>}<div className="msgacts">{onReply && <button className="ib" aria-label="Reply to this" onClick={() => onReply(m.id)}><CornerUpLeft size={18} /></button>}<button className="ib" aria-label="Copy" onClick={async () => { if (await copy(m.text)) toast('Copied'); }}><Copy size={17} /></button><button className="ib" aria-label="Message options" onClick={() => onMenu(m)}><MoreHorizontal size={18} /></button><span className="meta" style={{ marginLeft: 4 }}>{clock(m.at)}</span></div></div>;
+}
+
+function Live({ id }: { id: string }) {
+  const Working = usePart('Working');
+  const t = useApp((s) => s.turns[id]); const [all, setAll] = useState(false); const now = useNow(1000, !!t && t.state !== 'idle');
+  if (!t || t.state === 'idle') return null;
+  const steps = all ? t.steps : t.steps.slice(-4); const span = Math.max(4000, ...t.steps.map((s) => s.ms ?? now - s.startedAt));
+  return <div className="live" aria-live="off">{Working && <Working id={id} state={t.state} />}{t.note && <Markdown text={t.note} live />}{t.steps.length > 0 && <div>{t.steps.length > 4 && <button className="btn" data-v="quiet" data-s="sm" style={{ marginLeft: -10 }} onClick={() => setAll(!all)}><ChevronDown size={16} style={{ transform: all ? 'rotate(180deg)' : undefined }} />{all ? 'Show fewer steps' : `${t.steps.length - 4} earlier steps`}</button>}<ol className="steps">{steps.map((s) => <StepRow key={s.id} s={s} now={now} span={span} />)}</ol></div>}{t.draft && <Markdown text={t.draft} live />}</div>;
+}
+/** Bar length is how long the step really took, on one shared scale. */
+function StepRow({ s, now, span }: { s: ToolStep; now: number; span: number }) { const ms = s.ms ?? now - s.startedAt; return <li data-on={s.ms === null || undefined} data-err={s.error || undefined}><span className="clip">{s.label}</span><span data-num className="xs">{took(ms)}</span><i className="runbar" style={{ width: `${Math.max(1, (ms / span) * 100)}%` }} /></li>; }
+
+/** Not tied to the screen: they can leave the topic while it is written down, and the words are in the box when they are back. */
+async function writeDown(id: string, b: Blob) {
+  edit(id, { note: null, busy: 'Writing it down' }); const t = await attempt(transcribe(b)); edit(id, { busy: '' });
+  if (t === null) edit(id, { note: b }); else if (!t) toast('Nothing heard. Try again.', true); else if (useApp.getState().me?.settings.confirmVoiceNotes ?? true) addWords(id, t, true); else { const { re } = draft(id); edit(id, { re: null }); void send(id, t, { via: 'voice', re }); }
+}
+function Composer({ id, away, toEnd, notes, onSent, onSeek }: { id: string; away: boolean; toEnd: () => void; notes: boolean; onSent: () => void; onSeek: (re: Re) => void }) {
+  const d = useDraft(id); const { text, atts, busy, re } = d; const [sheet, setSheet] = useState<'add' | 'when' | 'say' | null>(null);
+  const state = useApp((s) => s.turns[id]?.state ?? 'idle'); const started = useApp((s) => s.turns[id]?.startedAt); const step = useApp((s) => s.turns[id]?.steps.at(-1)?.label); const pulse = useApp((s) => s.pulses[id] ?? 0);
+  const [rec, setRec] = useState<Recorder | null>(null); const held = useRef<Recorder | null>(null); const opening = useRef(false); const here = useRef(true); const [recAt, setRecAt] = useState(0); const now = useNow(1000, state !== 'idle' || !!rec); const area = useRef<HTMLTextAreaElement>(null); const pick = useRef<HTMLInputElement>(null); const cam = useRef<HTMLInputElement>(null); const [stopping, setStopping] = useState(false);
+  useEffect(() => { if (state === 'idle') setStopping(false); }, [state]);
+  const was = useRef(state); const [heard, setHeard] = useState(''); useEffect(() => { if (was.current !== 'idle' && state === 'idle') setHeard(stopping ? 'Stopped' : 'Hermes replied'); else if (state !== 'idle') setHeard(''); was.current = state; }, [state]);
+  // Leaving mid-recording closes the microphone but keeps what was said.
+  useEffect(() => { here.current = true; return () => { here.current = false; const r = held.current; held.current = null; if (r) void r.stop().then((b) => { edit(id, { note: b }); toast('Your voice note is kept in that chat'); }); }; }, [id]);
+  const use = (r: Recorder | null) => { held.current = r; setRec(r); };
+  const add = async (files: Iterable<File>) => {
+    setSheet(null); const { take, left } = fit(draft(id).atts.length, [...files]); if (left) toast(`Only ${MAX_FILES} files at a time. ${left} ${left === 1 ? 'was' : 'were'} left out.`, true);
+    const fresh = take.map((f) => ({ f, a: { id: crypto.randomUUID(), name: f.name || 'Photo', url: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined } as Att })); edit(id, (x) => ({ atts: [...x.atts, ...fresh.map((x) => x.a)] }));
+    for (const { f, a } of fresh) { if (!draft(id).atts.some((x) => x.id === a.id)) continue; const fd = new FormData(); fd.append('file', f); fd.append('topicId', id); const item = await attempt(api<MediaItem>('/api/files', { form: fd })); edit(id, (x) => ({ atts: item ? x.atts.map((y) => (y.id === a.id ? { ...y, item } : y)) : x.atts.filter((y) => y.id !== a.id) })); }
+  };
+  useGrow(area, text);
+  // The words scroll on beneath this box, so the feed needs to know how tall it is.
+  const box = useRef<HTMLDivElement>(null); useLayoutEffect(() => { const el = box.current!; const chat = el.parentElement!; const f = () => chat.style.setProperty('--comp', `${el.offsetHeight}px`); f(); const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect(); }, []);
+  const uploading = atts.some((a) => !a.item); const can = (text.trim() || atts.length > 0) && !uploading;
+  const submit = (sendAt?: number) => { if (!can) return; const media = atts.map((a) => a.item!); edit(id, { text: '', atts: [], voiced: false, re: null }); setSheet(null); onSent(); void send(id, text.trim(), { fileIds: media.map((m) => m.fileId), media, via: d.voiced ? 'voice' : 'app', sendAt, re }).then((ok) => { if (!ok && sendAt) putBack(id, { text, atts, voiced: d.voiced, re }); }); };
+  async function mic() {
+    if (rec) { use(null); edit(id, { busy: 'Writing it down' }); if (useApp.getState().me?.settings.confirmVoiceNotes === false) onSent(); await writeDown(id, await rec.stop()); area.current?.focus(); return; }
+    if (opening.current) return; opening.current = true;
+    try { const r = await record(() => here.current); if (r) { setRecAt(Date.now()); use(r); } } catch (e) { toast(micError(e), true); } opening.current = false;
+  }
+  const stop = async () => { setStopping(true); if (!(await attempt(api(`/api/topics/${E(id)}/stop`, { method: 'POST' })))) setStopping(false); };
+  const steer = async () => { const t = text.trim(); if (!t) return; edit(id, { text: '', re: null }); if (!(await attempt(api(`/api/topics/${E(id)}/steer`, { json: { text: t, re } }), 'Hermes will take it into account now'))) putBack(id, { text: t, voiced: d.voiced, re }); };
+  const label = rec ? 'Listening' : busy || (state === 'waiting' ? 'Waiting for you' : state === 'queued' ? 'Next in line' : stopping ? 'Stopping' : step ?? 'Thinking');
+  return <div className="compose" ref={box}><p className="vh" role="status">{heard}</p>{away && <button className="tobottom" aria-label="Go to latest" onClick={toEnd}><ArrowDown size={22} /></button>}
+    {(state !== 'idle' || rec || busy) && <div className="status" data-s={state} role="status"><Wave state={rec || state === 'queued' || busy ? 'working' : state} pulse={pulse} level={rec?.level} /><span className="clip">{label}</span>{(rec || (state !== 'idle' && started)) && <span className="muted" data-num aria-hidden="true">{took(now - (rec ? recAt : started!))}</span>}{rec ? <button className="btn" data-v="quiet" data-s="sm" onClick={() => { rec.cancel(); use(null); }}>Cancel</button> : state === 'working' || state === 'waiting' ? <>{text.trim() && state === 'working' && <button className="btn" data-s="sm" onClick={steer}><Zap size={16} />Tell now</button>}<button className="btn" data-v="danger" data-s="sm" disabled={stopping} onClick={stop}><CircleStop size={17} />Stop</button></> : null}</div>}
+    {d.note && state === 'idle' && !rec && !busy && <div className="status" role="status"><span className="clip">Voice note not sent yet</span><button className="btn" data-v="quiet" data-s="sm" onClick={() => edit(id, { note: null })}>Discard</button><button className="btn" data-s="sm" onClick={() => void writeDown(id, d.note!)}>Write it down</button></div>}
+    {re && <Replying re={re} onSeek={onSeek} onClose={() => edit(id, { re: null })} />}
+    {atts.length > 0 && <div className="atts" style={{ paddingTop: state === 'idle' ? 0 : undefined }}>{atts.map((a) => <div key={a.id} className="att" style={{ opacity: a.item ? 1 : 0.55 }}>{a.url ? <img src={a.url} alt="" /> : <span>{a.name}</span>}<button aria-label={`Remove ${a.name}`} onClick={() => edit(id, (x) => ({ atts: x.atts.filter((y) => y.id !== a.id) }))}><X size={15} /></button></div>)}</div>}
+    <form onSubmit={(e) => { e.preventDefault(); submit(); }}><button type="button" className="ib plus" aria-label="Add" {...press(() => setSheet('add'))}><Plus size={25} /></button><textarea ref={area} rows={1} aria-label="Message" placeholder={notes ? 'Save a note' : 'Message Hermes'} value={text} onChange={(e) => edit(id, { text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover) and (min-width: 900px)').matches) { e.preventDefault(); submit(); } }} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void add(e.clipboardData.files); } }} />{can && !rec ? <button className="send" aria-label="Send" onContextMenu={(e) => { e.preventDefault(); if (!notes) setSheet('when'); }}><ArrowUp size={24} strokeWidth={2.4} /></button> : <button type="button" className="send" data-idle={rec ? undefined : ''} data-rec={rec ? '' : undefined} aria-label={rec ? 'Finish voice note' : 'Voice note'} disabled={!!busy || uploading} onClick={mic}>{rec ? <Check size={24} /> : <Mic size={22} />}</button>}</form>
+    <input ref={pick} type="file" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} /><input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} />
+    {sheet === 'add' && <Sheet title="Add" onClose={() => setSheet(null)}><div className="list"><button className="row" onClick={() => pick.current?.click()}><FolderOpen size={22} color="var(--accent-ink)" />Photo or file</button><button className="row" onClick={() => cam.current?.click()}><Camera size={22} color="var(--accent-ink)" />Take a photo</button><button className="row" onClick={() => setSheet('say')}><Bookmark size={22} color="var(--accent-ink)" />Quick phrases</button><button className="row" disabled={!can || notes} style={{ opacity: can && !notes ? 1 : 0.5 }} onClick={() => setSheet('when')}><CalendarClock size={22} color="var(--accent-ink)" /><span className="mid">Send later{notes && <span className="sm">Notes are saved straight away</span>}</span></button></div></Sheet>}
+    {sheet === 'when' && <When title="Send later" onPick={(t) => submit(t)} onClose={() => setSheet(null)} />}{sheet === 'say' && <Phrases id={id} current={text} onUse={(t) => { addWords(id, t); setSheet(null); }} onClose={() => setSheet(null)} />}
+  </div>;
+}
+export function When({ title, onPick, onClose }: { title: string; onPick: (t: number) => void; onClose: () => void }) {
+  const [v, setV] = useState('');
+  const opts = ([['In 1 hour', Date.now() + 36e5], ['Tonight, 9 pm', hourOf(21)], ['Tomorrow, 9 am', hourOf(9, 1)]] as [string, number][]).filter(([, t]) => t > Date.now() + 6e4);
+  return <Sheet title={title} onClose={onClose}><div style={{ display: 'grid', gap: 8 }}>{opts.map(([l, t]) => <button key={l} className="btn" onClick={() => onPick(t)}>{l}</button>)}<label className="f" style={{ marginTop: 10 }}>Pick a time<input className="field" type="datetime-local" value={v} onChange={(e) => setV(e.target.value)} /></label><button className="btn" data-v="primary" disabled={!v} onClick={() => { const t = new Date(v).getTime(); t > Date.now() ? onPick(t) : toast('Pick a time that has not passed', true); }}>Set</button></div></Sheet>;
+}
+function Phrases({ id, current, onUse, onClose }: { id: string; current: string; onUse: (t: string) => void; onClose: () => void }) {
+  const { data, error, reload } = useLoad(() => api<{ id: string; label: string; text: string; topicId: string | null }[]>('/api/shortcuts'), []); const list = data?.filter((x) => !x.topicId || x.topicId === id);
+  return <Sheet title="Quick phrases" onClose={onClose}>{!list ? (error ? <Trouble error={error} retry={reload} /> : <Skeleton rows={4} h={48} />) : <div className="list">{list.map((p) => <div key={p.id} className="row" style={{ padding: '4px 4px 4px 14px' }}><button className="mid" style={{ minHeight: 48, alignContent: 'center' }} onClick={() => onUse(p.text)}><b className="clip">{p.label}</b>{p.text !== p.label && <span className="sm muted clip">{p.text}</span>}</button><button className="ib muted" aria-label={`Delete ${p.label}`} onClick={async () => { await attempt(api(`/api/shortcuts/${p.id}`, { method: 'DELETE' })); reload(); }}><Trash2 size={18} /></button></div>)}</div>}{current.trim() && <button className="btn" style={{ width: '100%', marginTop: 14 }} onClick={async () => { await attempt(api('/api/shortcuts', { json: { label: current.trim().slice(0, 40), text: current.trim(), topicId: null } }), 'Saved'); reload(); }}>Save what I typed as a phrase</button>}</Sheet>;
+}
+
+const Item = ({ icon: Icon, children, on }: { icon: typeof Copy; children: string; on: () => void }) => <button className="row" onClick={on}><Icon size={21} color="var(--accent-ink)" />{children}</button>;
+function MsgMenu({ m, topicId, onReply, onClose }: { m: Message; topicId?: string; onReply?: (id: string) => void; onClose: () => void }) {
+  const [out, setOut] = useState<{ title: string; md: string | null } | null>(null); const [when, setWhen] = useState(false);
+  const explain = async (as: string, title: string) => { setOut({ title, md: null }); const r = await attempt(api<{ markdown: string }>('/api/explain', { json: { text: m.text, as } })); r ? setOut({ title, md: r.markdown }) : setOut(null); };
+  if (when) return <When title="Remind me about this" onClose={onClose} onPick={async (at) => { onClose(); await attempt(api('/api/remind', { json: { topicId, messageId: m.id, text: m.text.slice(0, 300), at } }), `Reminder set for ${full(at)}`); }} />;
+  if (out) return <Sheet title={out.title} onClose={onClose}>{out.md === null ? <Skeleton rows={3} h={70} /> : <><Markdown text={out.md} /><button className="btn" style={{ marginTop: 16 }} onClick={async () => { if (await copy(out.md!)) toast('Copied'); }}><Copy size={18} />Copy</button></>}</Sheet>;
+  return <Sheet title="Message" onClose={onClose}><div className="list"><Item icon={Copy} on={async () => { if (await copy(m.text)) toast('Copied'); onClose(); }}>Copy text</Item>{onReply && <Item icon={CornerUpLeft} on={() => { flushSync(onClose); onReply(m.id); }}>Reply to this</Item>}<Item icon={Shapes} on={() => void explain('diagram', 'As a diagram')}>Draw it as a diagram</Item><Item icon={FileText} on={() => void explain('short', 'In short')}>Make it shorter</Item><Item icon={Languages} on={() => void explain('mine', 'In my language')}>Put it in my language</Item><Item icon={Languages} on={() => void explain('english', 'In English')}>Put it in English</Item>{topicId && <Item icon={Clock} on={() => setWhen(true)}>Remind me later</Item>}</div></Sheet>;
+}
+
+const Row = ({ icon: Icon, label, hint, on, set }: { icon: typeof Pin; label: string; hint?: string; on: boolean; set: (v: boolean) => void }) => <div className="row"><Icon size={21} color="var(--accent-ink)" /><span className="mid"><b>{label}</b>{hint && <span className="sm muted">{hint}</span>}</span><Switch on={on} label={label} set={set} /></div>;
+/** Things that will happen by themselves, each with its own way out. */
+function Waiting({ title, rows, cancel }: { title: string; rows: { id: string; text: string; at: number }[]; cancel: (id: string) => void }) {
+  return rows.length ? <div><h3 style={{ marginBottom: 8 }}>{title}</h3><div className="list">{rows.map((x) => <div key={x.id} className="row"><span className="mid"><b className="clip">{x.text}</b><span className="sm muted">{full(x.at)}</span></span><button className="ib" aria-label={`Cancel ${x.text.slice(0, 40)}`} onClick={() => cancel(x.id)}><X size={20} /></button></div>)}</div></div> : null;
+}
+interface Session { id: string; title: string | null; startedAt: number; lastAt: number; count: number; current: boolean }
+function Sessions({ topic, onClose }: { topic: Topic; onClose: () => void }) {
+  const { data, error, reload } = useLoad(() => api<Session[]>(`/api/topics/${E(topic.id)}/sessions`), [topic.id]); const [all, setAll] = useState(false); const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false);
+  const fresh = async () => { setBusy(true); const r = await attempt(api<{ note: string }>(`/api/topics/${E(topic.id)}/fresh`, { method: 'POST' })); setBusy(false); if (r) { toast(r.note || 'Fresh start. Hermes begins with a clean page here.'); onClose(); void loadFeed(topic.id); void loadTurn(topic.id); } };
+  return <div><h3 style={{ marginBottom: 8 }}>Sessions</h3>{!data ? (error ? <p className="sm muted">Could not load the older ones. <button className="btn" data-v="quiet" data-s="sm" onClick={reload}>Try again</button></p> : <Skeleton rows={2} h={56} />) : data.length > 0 && <div className="list">{(all ? data : data.slice(0, 4)).map((x) => { const inside = <><span className="mid"><b className="clip">{x.title || `Started ${day(x.startedAt)}`}</b><span className="sm muted">{x.current ? 'Now' : `Last used ${day(x.lastAt)}`}, {x.count} {x.count === 1 ? 'message' : 'messages'}</span></span>{x.current ? <Check size={20} color="var(--accent-ink)" aria-label="Open now" /> : <ChevronRight size={20} className="muted" />}</>; return x.current ? <div key={x.id} className="row">{inside}</div> : <button key={x.id} className="row" onClick={() => { onClose(); go(`/t/${E(topic.id)}?session=${E(x.id)}`); }}>{inside}</button>; })}{!all && data.length > 4 && <button className="row" onClick={() => setAll(true)}><ChevronDown size={20} color="var(--accent-ink)" />Show {data.length - 4} older</button>}</div>}
+    {topic.kind !== 'app' && <button className="btn" style={{ width: '100%', marginTop: 10 }} disabled={busy} onClick={() => setSure(true)}><SquarePen size={19} />{busy ? 'Starting fresh' : 'Start fresh here'}</button>}
+    {sure && <Confirm text={`Hermes starts with a clean page in ${topic.name}, here and in Telegram, and no longer has this conversation in mind. The messages stay under Sessions.${topic.turn !== 'idle' ? ' What Hermes is working on now stops.' : ''}`} yes="Start fresh" onYes={() => void fresh()} onClose={() => setSure(false)} />}
+  </div>;
+}
+interface Model { model: string; provider: string; label: string }
+function Models({ id, onDone }: { id: string; onDone: () => void }) {
+  const { data, error, reload } = useLoad(() => api<{ current: { model: string; provider: string } | null; options: Model[] }>(`/api/topics/${E(id)}/models`), [id]); const [ask, setAsk] = useState<{ text: string; m: Model } | null>(null); const [busy, setBusy] = useState('');
+  const same = (a: { model: string; provider: string }, b: { model: string; provider: string } | null) => a.model === b?.model && a.provider === b.provider;
+  const pick = async (m: Model, confirm = false) => { setBusy(`${m.provider}/${m.model}`); try { await api(`/api/topics/${E(id)}/model`, { json: { model: m.model, provider: m.provider, ...(confirm ? { confirm } : {}) } }); toast(`This topic uses ${m.label} now`); onDone(); } catch (e) { if (e instanceof ApiFail && e.code === 'confirm') setAsk({ text: e.message, m }); else toast((e as Error).message, true); } setBusy(''); };
+  return <><p className="sm muted" style={{ marginBottom: 12 }}>Only for this topic. Everything else keeps its own.</p>{!data ? (error ? <Trouble error={error} retry={reload} /> : <Skeleton rows={5} h={56} />) : !data.options.length ? <Empty title="No models to pick from">Hermes is not offering any right now.</Empty> : <div className="list" role="radiogroup" aria-label="Model">{data.options.map((m) => { const on = same(m, data.current); return <button key={`${m.provider}/${m.model}`} className="row" role="radio" aria-checked={on} disabled={!!busy} onClick={() => (on ? onDone() : void pick(m))}><span className="mid"><b className="clip">{m.label}</b>{busy === `${m.provider}/${m.model}` && <span className="sm muted">Switching</span>}</span>{on && <Check size={20} color="var(--accent-ink)" />}</button>; })}</div>}<button className="btn" style={{ width: '100%', marginTop: 14 }} onClick={onDone}>Back to topic options</button>{ask && <Confirm text={ask.text} yes={`Use ${ask.m.label}`} onYes={() => void pick(ask.m, true)} onClose={() => setAsk(null)} />}</>;
+}
+function TopicInfo({ id, onClose }: { id: string; onClose: () => void }) {
+  const t = useApp((s) => s.topics?.find((x) => x.id === id))!; const [name, setName] = useState(t.name); const [brief, setBrief] = useState<string | null | undefined>(undefined); const [models, setModels] = useState(false);
+  const { data: rules } = useLoad(() => api<{ text: string | null; lockedTo: string | null }>(`/api/topics/${E(id)}/rules`), [id]); const { data: later, reload } = useLoad(() => api<{ id: string; text: string; sendAt: number }[]>(`/api/topics/${E(id)}/scheduled`), [id]); const { data: reminders, reload: again } = useLoad(() => api<{ id: string; topicId: string; text: string; at: number }[]>('/api/reminders'), [id]);
+  const patch = (p: object, ok?: string) => attempt(api(`/api/topics/${E(id)}`, { method: 'PATCH', json: p }), ok);
+  const drop = async (path: string, then: () => void) => { await attempt(api(path, { method: 'DELETE' }), 'Cancelled'); then(); };
+  const away = async () => { onClose(); go('/', true); if (await patch({ archived: true })) offer(`${t.name} is put away`, 'Undo', () => void patch({ archived: false }).then((r) => { if (r) go(`/t/${E(id)}`); })); };
+  if (models) return <Sheet title="Model" onClose={onClose}><Models id={id} onDone={() => setModels(false)} /></Sheet>;
+  return <Sheet title={t.name} onClose={onClose}><div style={{ display: 'grid', gap: 18 }}>
+    {brief === undefined ? <button className="btn" data-v="primary" onClick={async () => { setBrief(null); const r = await attempt(api<{ markdown: string }>(`/api/topics/${E(id)}/brief`)); setBrief(r?.markdown); }}><BookText size={20} />Catch me up</button> : brief === null ? <Skeleton rows={2} h={50} /> : <Markdown text={brief} />}
+    <div className="list"><Row icon={Pin} label="Keep at the top" on={t.pinned} set={(v) => void patch({ pinned: v })} /><Row icon={BellOff} label="Mute" hint="Approvals still come through" on={t.muted} set={(v) => void patch({ muted: v })} /><Row icon={NotebookPen} label="Notes only" hint="Saved here, Hermes does not reply" on={t.notesOnly} set={(v) => void patch({ notesOnly: v })} /><button className="row" onClick={() => setModels(true)}><Cpu size={21} color="var(--accent-ink)" /><span className="mid"><b>Model</b>{t.model && <span className="sm muted clip">{t.model}</span>}</span><ChevronRight size={20} className="muted" /></button><button className="row" onClick={() => go(`/files?topic=${E(id)}`)}><FolderOpen size={21} color="var(--accent-ink)" /><span className="mid"><b>Files from this topic</b></span><ChevronRight size={20} className="muted" /></button></div>
+    <Waiting title="Sending later" rows={(later ?? []).map((x) => ({ ...x, at: x.sendAt }))} cancel={(x) => void drop(`/api/scheduled/${x}`, reload)} /><Waiting title="Reminders" rows={(reminders ?? []).filter((x) => x.topicId === id)} cancel={(x) => void drop(`/api/reminders/${x}`, again)} />
+    <Sessions topic={t} onClose={onClose} />
+    <form style={{ display: 'flex', gap: 8, alignItems: 'end' }} onSubmit={(e) => { e.preventDefault(); void patch({ name }, 'Renamed in this app'); }}><label className="f" style={{ flex: 1 }}>Name in this app<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label><button className="btn" style={{ minHeight: 48 }} disabled={!name.trim() || name === t.name}>Save</button></form>
+    {rules?.text && <details><summary style={{ fontWeight: 640, cursor: 'pointer', minHeight: 44 }}>Rules Hermes follows here</summary><div className="sm"><Markdown text={rules.text} /></div></details>}
+    {t.kind === 'app' && <button className="btn" data-v="danger" onClick={() => void away()}>Put this chat away</button>}
+  </div></Sheet>;
+}

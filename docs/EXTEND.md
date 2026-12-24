@@ -1,0 +1,117 @@
+# Make it yours
+
+The app reads what your Hermes already has. These are the places to add what only you need.
+
+After any change here, run `./scripts/install.sh` again. Until then the app keeps running the old code and the old settings.
+
+## Jobs that must never be run from the phone
+
+By default every job can be run from the app, after a question. Mark the ones that post in public, message other people, pay or delete, under `jobs` in `~/.hermes-pwa/config.json`. The ids are in `~/.hermes/cron/jobs.json`, and for your other bots in `~/.hermes/profiles/<bot>/cron/jobs.json`.
+
+```json
+"jobs": {
+  "ab12cd34ef56": { "risk": "blocked", "effect": "Posts to your public account." },
+  "0f1e2d3c4b5a": { "risk": "safe", "effect": "Reads the numbers and sends you a report." }
+}
+```
+
+| `risk` | What it does |
+| --- | --- |
+| `blocked` | No Run button, and the server refuses it too. |
+| `careful` | Can be run, after a question. This is what every job is until you say otherwise. |
+| `safe` | The same, but turning it back on after a missed run does not ask first. |
+
+You can still pause and resume a job, except those of a bot in `privateBots`, which are only listed. "Test" never runs a job. It only shows the last saved result again.
+
+## Alerts from your own scripts
+
+Write a small JSON file and send it from the same Mac:
+
+```json
+{ "id": "backup-2027-01-05", "title": "Backup failed", "body": "The disk is full.", "severity": "bad" }
+```
+
+```bash
+node scripts/hook-send.ts generic --file alert.json --real
+```
+
+| Field | What it does |
+| --- | --- |
+| `id` | The same id twice is one alert. |
+| `title`, `body` | What you read. The body may be Markdown. |
+| `severity` | `info` shows quietly. `good`, `warn` and `bad` also notify your phone. |
+| `topicId` | Optional: `t:12` puts it in that Telegram topic's chat, `dm` in the direct chat. For a chat of the app itself, take the part after `/t/` in its address and write `:` for `%3A`. |
+| `url` | Optional: an https link. |
+
+To send from another program, post the JSON to `http://127.0.0.1:9140/hooks/generic` with two headers. `x-webhook-timestamp` is the time in seconds. `x-webhook-signature-v2` is the hex HMAC-SHA256 of `<timestamp>.<exact body>`, made with the key named `generic` in `~/.hermes-pwa/keys/hooks.json`. Keep that file private.
+
+A program with a payload of its own gets one more entry in `SOURCES` in `server/hooks.ts`. Copy `generic` and fill in all five fields: `name`, `topicId`, `how`, `adapt` (turns the payload into a title and a body) and `sample` (used by the Test button). It signs in the same way, with its own key in `hooks.json`. Text from it is treated as written by a stranger, so links and layout in it are taken out.
+
+Services on the internet cannot reach this app, and that is on purpose. Let a script on your Mac fetch from them, or check their signature, and then send the alert.
+
+## Your own cards
+
+A card can carry text, pictures, choices and buttons. This one turns a file into cards you answer. Save it as `server/sources/ideas.ts`:
+
+```ts
+import { blank, type Kit, type Source } from './hub.ts';
+
+interface Idea { id: string; title: string; text: string; at: number }
+
+export const ideas = (kit: Kit): Source => ({
+  id: 'ideas', name: 'Ideas', kind: 'custom', prefix: 'idea:', watch: [{ dir: 'ideas' }],
+  scan: () => kit.json<Idea[]>('ideas/list.json').map((i) => ({
+    card: blank({ id: `idea:${i.id}`, source: 'custom', label: 'Idea', topicId: null, title: i.title, body: i.text, state: 'open', needsYou: true, createdAt: i.at, updatedAt: i.at,
+      actions: [{ id: 'yes', label: 'Do it', style: 'primary', kind: 'press' }, { id: 'no', label: 'Not useful', style: 'plain', kind: 'press' }] }),
+  })),
+  press: async ({ key, actionId }) => {
+    if (actionId === 'yes') { /* do the work for `key` here */ }
+    return { state: 'done', result: actionId === 'yes' ? 'Started' : 'Dropped' };
+  },
+});
+```
+
+Then import it in `server/sources/index.ts` and add it to the list: `const all: Source[] = [crons(kit), ideas(kit)];`
+
+- Paths are inside `~/.hermes`, so this reads `~/.hermes/ideas/list.json`. `at` is in milliseconds.
+- Give every item its own id. A card you answered stays answered, even while the file still lists it.
+- Anything older than 7 days is left out.
+- A press runs once, even if the phone sends it twice.
+- If your code throws, the card shows the error and can be pressed again. If the work may already have happened, return `{ state: 'unknown', result: 'Check it first' }` instead, and the app will not offer it again.
+
+What else a card can hold is in `Card` in `shared/types.ts`:
+
+| Field | What it gives you |
+| --- | --- |
+| `poll` | Choices to tick. The press arrives with `actionId` `vote` and `input.optionIds`. |
+| `reply` | A box to type an answer. The words are in `input.text`. |
+| `variants` | Several versions of a text to pick from. |
+| `edit` | A sheet to change the words before you say yes. |
+| `confirm` on a button | A question before the button does anything. |
+| `urgent` | Its first alert may come in quiet hours. |
+
+If a card shows text that someone else wrote, pass it through `exact()` from `server/sources/text.ts`. Then it cannot hide words or add links.
+
+## A design of your own
+
+A design is a folder in `src/designs/` with its own frame, colours and, if you want, its own pages. Add it to `DESIGNS` in `src/designs/index.tsx`. The shared screens keep working without any change.
+
+## Working on it
+
+The installed app runs from its own folder, so change a second clone and give it its own data:
+
+```bash
+git clone ~/hermes-pwa-starter ~/hermes-pwa-dev && cd ~/hermes-pwa-dev && npm ci && npm run build
+```
+
+```bash
+mkdir -p ~/.hermes-pwa-dev && cp ~/.hermes-pwa/config.json ~/.hermes-pwa-dev/
+```
+
+```bash
+HERMES_PWA_DATA=~/.hermes-pwa-dev HERMES_PWA_PORT=9141 HERMES_PWA_ORIGIN=http://localhost:9141 node server/index.ts
+```
+
+Open `http://localhost:9141` and sign in with a code from `HERMES_PWA_DATA=~/.hermes-pwa-dev npm run pair`. It still talks to your real Hermes. To cut it off as well, point `HERMES_HOME` at an empty folder.
+
+`server/` talks to Hermes and reads its files. `src/` is the app. `shared/types.ts` holds the types both use. Run `npm test` and `npm run typecheck` before you keep a change.
