@@ -1,19 +1,89 @@
 # Hermes PWA Starter
 
-A phone app for your own [Hermes Agent](https://github.com/NousResearch/hermes-agent). It runs on your Mac, talks to the Hermes you already have, and installs on an iPhone from Safari. No App Store, no cloud account, no server to rent.
+**Your own [Hermes Agent](https://github.com/NousResearch/hermes-agent), as an app on your phone.**
+
+It runs on your Mac, talks to the Hermes you already have, and installs on an iPhone from Safari. No App Store and no server to rent.
+
+[**Let your Hermes set it up**](docs/TUTORIAL.md) · [Versi Bahasa Melayu](docs/TUTORIAL.ms.md) · [Set it up by hand](#set-it-up) · [Make it yours](docs/EXTEND.md)
+
+<p align="center">
+  <img src="docs/images/designs.webp" width="860" alt="The chat list on three phones, one for each design: Glass, Common Room and Crew">
+</p>
+
+<p align="center"><sub>One app, three designs: Glass, Common Room and Crew. Every picture here is the real app with invented data.</sub></p>
+
+## Hermes asks, you tap, it goes on
+
+<img src="docs/images/approve.gif" width="300" align="right" alt="A chat where Hermes asks to publish a website. A tap on Allow once, then Hermes runs the command and reports back">
+
+When Hermes needs your OK, the question comes to your phone with the exact command it wants to run.
+
+1. You get an alert, even with the app closed.
+2. You read what it wants to do and tap **Allow once**, or **Deny**.
+3. Hermes carries on, and you see each step as it happens.
+
+If you do not answer, the alert repeats. You choose how often, and when it must stay quiet.
+
+Questions work the same way. Pick one of the answers Hermes offers, or type your own.
+
+<br clear="both">
+
+## What you get
+
+<p align="center">
+  <img src="docs/images/chat.webp" width="31%" alt="A chat with a table and a flow chart in the answer">
+  <img src="docs/images/today.webp" width="31%" alt="What ran today and what runs next">
+  <img src="docs/images/crons.webp" width="31%" alt="A list of scheduled jobs with their next run">
+</p>
+
+- **Chats.** Tables, diagrams and charts are drawn, not shown as code. Swipe a message to reply to it.
+- **Needs you.** Every question and approval in one place.
+- **Today.** What ran, what failed and what comes next.
+- **Schedule.** Every job Hermes runs, with its history and its last result. You decide which jobs can never be started from the phone.
+
+<p align="center">
+  <img src="docs/images/files.webp" width="31%" alt="Pictures, documents and pages that Hermes made">
+  <img src="docs/images/call.webp" width="31%" alt="The call screen with a Start call button">
+  <img src="docs/images/usage.webp" width="31%" alt="Tokens used per day and per topic">
+</p>
+
+- **Files.** What Hermes made for you. Send it any kind of file too.
+- **Calls and voice notes.** Through the ChatGPT sign-in Hermes already has.
+- **Usage.** Tokens by day, topic, bot and model.
+- **Bots.** See, change, pause or add the bots in your Hermes.
+
+Also in the app: alerts from your own scripts, plugins and the marketplace, Hermes' vault, search through every chat, and Face ID.
+
+It works on a computer as well, with the chats beside the conversation:
+
+<p align="center">
+  <img src="docs/images/desktop.webp" width="860" alt="The app in a wide window: the chat list on the left and an open chat on the right">
+</p>
+
+## What it is not
 
 This is the frame of the app. It has no workflows in it: no business logic, no sample customers, no preset jobs. You bring your own Hermes, and it shows what your Hermes has.
 
-- **Chats.** Your Telegram direct chat and group topics, in the same sessions. You can also start chats that live only in the app, so Telegram is optional. Without it, results of scheduled jobs are on the Schedule page and do not arrive as cards or alerts.
-- **Needs you.** Questions and approvals from Hermes, answered with a tap.
-- **Schedules.** Every job Hermes runs, its history, and a safe replay of its last result.
-- **Files.** What Hermes made, in one place. Send it any kind of file.
-- **Voice.** Voice notes and live calls, through the ChatGPT sign-in Hermes already has.
-- **Alerts.** iPhone notifications, with quiet hours, and repeats when something waits for your OK.
-- **Bots, plugins and the vault** of your Hermes, from the phone.
-- **Three designs** to switch between.
+Telegram is optional. With it, you see your direct chat and group topics in the same sessions. Without it, you start chats in the app. Results of scheduled jobs are then on the Schedule page and do not arrive as cards or alerts.
 
 This is a community project. It is not made or supported by Nous Research.
+
+## How it works
+
+```mermaid
+flowchart LR
+  phone["Your phone"]
+  subgraph mac["Your Mac"]
+    app["Hermes PWA"] <-->|"local only"| hermes["Your Hermes<br/>chats, jobs, files"]
+  end
+  phone <-->|"private, over Tailscale"| app
+  app -.->|"voice notes"| voice["ChatGPT"]
+  app -.->|"encrypted alerts"| push["Apple or Google push"]
+```
+
+The app does not have its own AI. It is a window on the Hermes that is already running, so a chat you start on Telegram goes on in the app, and the other way round.
+
+What your Hermes sends to its own AI provider stays as it is today. The dotted lines are what the app itself sends out, and only when you use them: a voice note goes to ChatGPT to be written down, and an alert goes through Apple or Google to reach your phone. A call connects your phone to ChatGPT directly. The marketplace page reads Hermes' public plugin list.
 
 ## Set it up
 
