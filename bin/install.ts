@@ -6,7 +6,8 @@ import { DATA_DIR, HERMES_HOME } from '../server/config.ts';
 import { hermesHome, program } from '../server/system.ts';
 import { check } from './check.ts';
 import { said, service, type About } from './service.ts';
-import { serve, served, tailscale } from './tailscale.ts';
+import { letIn, own, startOwn } from './own.ts';
+import { APPROVE, mayServe, NO_ADMIN, serve, served, signedOut, state, tailscale, typed } from './tailscale.ts';
 
 const APP = path.join(import.meta.dirname, '..'); process.chdir(APP);
 const node = (...args: string[]) => { if (spawnSync(process.execPath, args, { stdio: 'inherit', windowsHide: true }).status !== 0) throw new Error(`This step failed: ${path.basename(args[0])} ${args[1] ?? ''}`); };
@@ -36,12 +37,18 @@ async function build() {
 try {
   const svc = service();
   if (!fs.existsSync(HERMES_HOME)) throw new Error(`Hermes was not found in ${HERMES_HOME}. Install and run Hermes first.`);
-  if (!tailscale()) throw new Error('Tailscale is needed for a private address: https://tailscale.com/download');
+  const linux = process.platform === 'linux';
+  if (!tailscale()) throw new Error(linux ? 'Tailscale is needed for a private address. Run: npm run tailscale' : 'Tailscale is needed for a private address: https://tailscale.com/download');
+  if (own()) { startOwn(!served()); for (let i = 0; i < 40 && !served(); i++) await new Promise((r) => setTimeout(r, 500)); }
+  if (mayServe() === false) throw new Error(NO_ADMIN);
+  // Right after a start it needs a moment to connect. Waiting for a person is something else, and is said here, before anything is changed.
+  let ts = state(); for (let i = 0; i < 20 && ts && !ts.on && !ts.link && !ts.approve; i++) { await new Promise((r) => setTimeout(r, 500)); ts = state(); }
+  if (ts && !ts.on) throw new Error(ts.approve ? APPROVE : signedOut());
   if (!fs.existsSync(path.join(DATA_DIR, 'config.json'))) await import('./setup.ts');
-  const now = served(); if (!now) throw new Error('Tailscale did not answer. Turn it on, sign in, then run this again.');
+  const now = served(); if (!now) throw new Error(`Tailscale did not answer. ${linux ? 'Run: npm run tailscale' : 'Turn it on, sign in, then run this again.'}`);
   // Stops here, before anything is changed, when a port or the address belongs to something else.
   const { port, https, origin, last } = await check(DATA_DIR, APP, fs.existsSync(svc.file), now);
-  if (last && last.https !== https) console.log(`Note: the old address on port ${last.https} stays open until you run: "${tailscale()}" serve --https=${last.https} off`);
+  if (last && last.https !== https && !own()) console.log(`Note: the old address on port ${last.https} stays open until you run: ${typed(`serve --https=${last.https} off`)}`);
   if (!complete()) {
     const npm = process.env.npm_execpath; if (!npm || !/\.[cm]?js$/.test(npm)) throw new Error('Start this with: npm run app:install');
     // The app has some of these files open, and Windows does not let go of a file that is in use.
@@ -58,7 +65,9 @@ try {
   if (NODE.startsWith(HERMES_HOME + path.sep)) console.log('Note: this uses the Node.js that came with Hermes. If the app stops after a Hermes update, run this again.');
   // The address is opened either way: without systemd the app can still be kept running by something else.
   let broke: unknown; try { const note = svc.start(about); if (note) console.log(note); } catch (e) { broke = e; }
-  await serve(https, `http://127.0.0.1:${port}`); if (broke) throw broke;
+  // On the app's own Tailscale a port without an entry leads to whatever listens there, so the old one is shut again, and the new one too when it cannot be opened.
+  if (own()) { if (last && last.https !== https) await serve(last.https, 'off').catch(() => {}); await letIn(https); }
+  try { await serve(https, `http://127.0.0.1:${port}`); } catch (e) { if (own()) await letIn().catch(() => {}); throw e; } if (broke) throw broke;
   let up = false; for (let i = 0; i < 40 && !up; i++) { up = await fetch(`http://localhost:${port}/api/auth/state`).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 500)); }
   if (!up) throw new Error(`It did not start. See ${about.log}`);
   console.log(`\nRunning at ${origin}\nTo sign in on a phone, ask your Hermes for the app's code in Telegram, or run: npm run pair`);

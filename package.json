@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import ./tests/isolate.ts --test \"tests/**/*.test.ts\"",
     "setup": "node bin/run.mjs setup",
+    "tailscale": "node bin/run.mjs link",
     "app:install": "node bin/run.mjs install",
     "app:remove": "node bin/run.mjs remove",
     "plugin": "node bin/run.mjs plugin",

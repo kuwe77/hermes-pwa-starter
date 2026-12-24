@@ -89,24 +89,18 @@ What your Hermes sends to its own AI provider stays as it is today. The dotted l
 
 There are two ways. Both end at the same place.
 
-- **Let your Hermes do it:** copy the prompt in [docs/TUTORIAL.md](docs/TUTORIAL.md) and send it in Telegram. You do not need a terminal, except for one command on Linux. ([Versi Bahasa Melayu](docs/TUTORIAL.ms.md))
+- **Let your Hermes do it:** copy the prompt in [docs/TUTORIAL.md](docs/TUTORIAL.md) and send it in Telegram. You do not need a terminal, on any system. ([Versi Bahasa Melayu](docs/TUTORIAL.ms.md))
 - **By hand:** follow the steps below. They are the same on Linux, macOS and Windows.
 
 You need:
 
 - a computer that stays on, with Hermes 1.0 or newer running on it, not inside Docker
 - [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26 or newer
-- [Tailscale](https://tailscale.com/download) on that computer and on your phone, signed in to the same account, with MagicDNS and HTTPS Certificates turned on in its admin page, under DNS
+- [Tailscale](https://tailscale.com/download) on your phone. On macOS and Windows also on that computer, signed in to the same account
 - about 700 MB of free memory while it installs. On a small server with 1 GB, add swap first
 - optional: `ffmpeg`, for pictures of videos in Files
 
-On Linux, allow your own user to open an address, once:
-
-```bash
-sudo tailscale set --operator=$USER
-```
-
-Then, on any system (on Windows, use Command Prompt, because PowerShell blocks `npm` until you allow scripts):
+On Windows, use Command Prompt, because PowerShell blocks `npm` until you allow scripts.
 
 ```bash
 git clone https://github.com/kuwe77/hermes-pwa-starter.git
@@ -115,6 +109,24 @@ git clone https://github.com/kuwe77/hermes-pwa-starter.git
 ```bash
 cd hermes-pwa-starter
 ```
+
+On Linux only:
+
+```bash
+npm run tailscale
+```
+
+It prints a link. Open it, sign in with the same Tailscale account as on your phone, and run the command again. The app then has a Tailscale of its own, which needs no administrator and does not touch one you already have. If yours already lets your user open addresses, it says so and changes nothing.
+
+The app's own Tailscale lets your other devices reach the app and no other program on this computer. That covers TCP, which nearly everything uses. Tailscale has no such lock for UDP, so if a program here listens for UDP and must stay private, use the usual Tailscale instead: install it, sign in, and run this once, before `npm run tailscale`:
+
+```bash
+sudo tailscale set --operator=$USER
+```
+
+If the app already has its own, first run `npm run app:remove` and delete the folder `.hermes-pwa/tailscale` in your home folder. Without systemd the usual Tailscale is the only way, with the same command.
+
+Then, on any system:
 
 ```bash
 npm run setup
@@ -126,13 +138,13 @@ That writes `.hermes-pwa/config.json` in your home folder from what is on the co
 npm run app:install
 ```
 
-It fetches what the app is made of, builds it, keeps it running in the background, and gives it an address only your own Tailscale devices can open.
+It fetches what the app is made of, builds it, keeps it running in the background, and gives it an address only your own Tailscale devices can open. If your Tailscale account has HTTPS off, it prints a link to turn it on. Open it, then run the command again.
 
 | System | How it keeps running |
 | --- | --- |
 | Linux | A systemd user service. As root, a system service. |
 | macOS | A launch agent. |
-| Windows | A small script in your Startup folder. It runs while you are signed in to Windows. With Hermes in WSL2, install the app and Tailscale inside WSL2 and follow Linux. |
+| Windows | A small script in your Startup folder. It runs while you are signed in to Windows. With Hermes in WSL2, install the app inside WSL2 and follow Linux. |
 
 Last, let your Hermes hand out sign-in codes. This adds a small plugin to your Hermes. It does not restart it.
 
@@ -202,6 +214,12 @@ git pull
 npm run app:install
 ```
 
+If the app has its own Tailscale on Linux, this updates it:
+
+```bash
+npm run tailscale
+```
+
 If you added the plugin, also:
 
 ```bash
@@ -220,6 +238,8 @@ To remove it, this stops the app and closes its address. Hermes, Telegram and yo
 npm run app:remove
 ```
 
+The app's own Tailscale on Linux is stopped too. To forget the device, remove it on [Tailscale's admin page](https://login.tailscale.com/admin/machines).
+
 If you added the plugin, also run `hermes -p default plugins disable hermes-pwa`, then delete the folder `plugins/hermes-pwa` in your Hermes folder.
 
 Your settings and copies of files stay in `.hermes-pwa` in your home folder until you delete it yourself.
@@ -229,7 +249,7 @@ Your settings and copies of files stay in `.hermes-pwa` in your home folder unti
 | System | Tested so far |
 | --- | --- |
 | macOS | All tests, installing, updating and removing, with stand-ins for Tailscale and the background service. The private app this one comes from runs every day with a real Hermes and an iPhone. |
-| Linux | All tests, installing, updating and removing on Debian 13 with systemd. Tailscale and Hermes were stand-ins. |
+| Linux | All tests, installing, updating and removing on Debian 13 with systemd, without an administrator. Tailscale was real up to its sign-in link, and after that signed in to a test server, without HTTPS. Hermes was a stand-in. |
 | Windows | Written for it and reviewed, but not yet run on a real Windows computer. Please open an issue to say how it went. |
 
 Android has not been tried on a real phone yet either.

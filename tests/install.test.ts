@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { address, check, free, trouble, type Served } from '../bin/check.ts';
-import { plist, script, service, unit } from '../bin/service.ts';
+import { arch, nameFor, shutAll, withoutShut } from '../bin/own.ts';
+import { plist, script, service, unit, tailscaleUnit } from '../bin/service.ts';
 import { refusal } from '../bin/tailscale.ts';
 import { clear } from './clear.ts';
 
@@ -60,6 +61,18 @@ test('Linux: a user service that comes back by itself, with odd folder names kep
   const r = unit(about, '/root', true); assert.match(r, /^WantedBy=multi-user\.target$/m); assert.match(r, /^Environment="HOME=\/root"$/m);
   assert.equal(service('linux', '/home/sam').file, process.getuid?.() === 0 ? '/etc/systemd/system/hermes-pwa.service' : path.join('/home/sam', '.config/systemd/user/hermes-pwa.service'));
 });
+test('Linux: the app\'s own Tailscale runs as the person, without a network device', () => {
+  const u = tailscaleUnit('/home/sam/a b%/tailscale'); assert.match(u, /^ExecStart="\/home\/sam\/a b%%\/tailscale\/tailscaled" --tun=userspace-networking --port=0 "--statedir=\/home\/sam\/a b%%\/tailscale\/state" "--socket=\/home\/sam\/a b%%\/tailscale\/tailscaled\.sock"$/m);
+  assert.match(u, /^WantedBy=default\.target$/m); assert.match(tailscaleUnit('/root/x', true), /^WantedBy=multi-user\.target$/m);
+  assert.deepEqual(['Sam\'s PC', 'box.lan', 'ÄÖ', 'x'.repeat(80)].map(nameFor), ['sam-s-pc-hermes', 'box-hermes', 'computer-hermes', `${'x'.repeat(50)}-hermes`]); assert.deepEqual(['x64', 'arm64', 'ppc64'].map(arch), ['amd64', 'arm64', undefined]);
+});
+test('Linux: the app\'s own Tailscale passes on the app\'s port and nothing else', () => {
+  const first = shutAll(null, 8447); assert.equal(Object.keys(first.TCP!).length, 65_534); assert.equal(first.TCP!['8447'], undefined); assert.deepEqual([1, 22, 5432, 9140, 65535].map((p) => first.TCP![p]), Array(5).fill({ TCPForward: '127.0.0.1:1' }));
+  assert.equal(Object.keys(shutAll(null).TCP!).length, 65_535, 'before the app is there, nothing is open');
+  const web = { 'pc.x.ts.net:8447': { Handlers: { '/': { Proxy: 'http://127.0.0.1:9140' } } } }; const on = { ...first, TCP: { ...first.TCP, 8447: { HTTPS: true } }, Web: web };
+  assert.deepEqual(shutAll(on, 8447), on, 'running it again changes nothing'); assert.deepEqual(withoutShut(on), { TCP: { 8447: { HTTPS: true } }, Web: web });
+  assert.equal(shutAll(on, 9000).TCP!['9000'], undefined, 'another port can be picked later'); assert.equal(trouble(withoutShut(on)!, 9000, 9140, null), null); assert.equal(withoutShut(null), null);
+});
 test('macOS: a launch agent the system accepts', () => {
   const p = plist(about, '/Users/sam'); assert.match(p, /<string>\/home\/sam\/a b &amp; c\/server\/index\.ts<\/string>/); assert.match(p, /<key>KeepAlive<\/key><true\/>/);
   if (process.platform === 'darwin') { const f = path.join(root, 'a.plist'); fs.writeFileSync(f, p); execFileSync('/usr/bin/plutil', ['-lint', f]); }
@@ -72,5 +85,5 @@ test('Windows: a hidden script that starts the app again until its file is delet
   assert.throws(() => service('freebsd' as NodeJS.Platform), /npm start/);
 });
 test('when Tailscale refuses, the words say what to do', () => {
-  assert.match(refusal('Access denied: serve config denied\nUse \'sudo tailscale serve\'', 'linux'), /sudo tailscale set --operator=/); assert.match(refusal('Serve is not enabled on your tailnet', 'linux'), /MagicDNS and HTTPS/); assert.doesNotMatch(refusal('denied', 'darwin'), /operator/);
+  const no = refusal('Access denied: serve config denied\nUse \'sudo tailscale serve\'', 'linux'); assert.match(no, /npm run tailscale/); assert.match(refusal('Logged out.\nLog in at: https://login.tailscale.com/a/abc', 'linux'), /not signed in.*npm run tailscale/); assert.match(refusal('Machine is not yet approved by tailnet admin.', 'linux'), /admin\/machines/); assert.doesNotMatch(no, /sudo/, 'nobody is sent to a terminal'); assert.match(refusal('Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=abc\n', 'linux'), /^ {2}https:\/\/login\.tailscale\.com\/f\/serve\?node=abc$/m); assert.match(refusal('Serve is not enabled on your tailnet', 'linux'), /MagicDNS and HTTPS/); assert.doesNotMatch(refusal('denied', 'darwin'), /operator/);
 });

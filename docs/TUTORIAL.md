@@ -2,15 +2,15 @@
 
 [Bahasa Melayu](TUTORIAL.ms.md)
 
-You send one prompt in Telegram. Your Hermes checks your computer, installs the app, and asks you before anything that matters. At the end it sends you the address of the app and your sign-in code. You do not need a terminal, except for one command on Linux.
+You send one prompt in Telegram. Your Hermes checks your computer, installs the app, and asks you before anything that matters. At the end it sends you the address of the app and your sign-in code. You do not need a terminal, on any system.
 
 It works on Linux, macOS and Windows.
 
 ## Before you start
 
 1. Hermes is running on a computer that stays on, not inside Docker.
-2. [Tailscale](https://tailscale.com/download) is on that computer and on your phone, signed in to the same account. In the Tailscale admin page, under DNS, turn on MagicDNS and HTTPS Certificates.
-3. Only on Linux: open a terminal once, as the user your Hermes runs as, and run `sudo tailscale set --operator=$USER`. It lets that user open the app's private address.
+2. [Tailscale](https://tailscale.com/download) is on your phone and you are signed in.
+3. On macOS or Windows, Tailscale is on that computer too, signed in to the same account. On Linux you can skip this: Hermes sets it up and sends you a link. Sign in there with the same account as on your phone.
 4. Look through this repository first. You are about to run code from the internet on your own computer, so do not take our word for it.
 
 ## The prompt
@@ -23,27 +23,30 @@ Source: https://github.com/kuwe77/hermes-pwa-starter
 
 Rules
 - Before you install or run anything, clone it and read README.md, package.json, everything in bin/, and plugin/hermes-pwa/__init__.py. Tell me in a few lines what they do and anything that worries you, then wait for my OK.
-- Ask me before you install Node.js, Tailscale or anything else, and before anything that needs an administrator (sudo).
+- I only have this chat. Never ask me to open a terminal, and never ask me for a password. Nothing here needs an administrator (sudo). If something still seems to, tell me what and look for a way without it.
+- Ask me before you install Node.js or anything else. Node.js can go in my home folder.
 - Do not restart your gateway. Nothing here needs it.
 - Never use Tailscale Funnel or any public address. This app is for my own devices only.
 - Never print or send me passwords, tokens or keys. Do not open files that hold them. The app's one-time sign-in code is the only exception, and only in our direct chat.
 - If a port is taken or a step fails, stop and tell me what you saw. Do not remove or replace something that is already running.
 
 Steps
-1. Check: which system this is (Linux, macOS or Windows), Node.js 26 or newer, your own version 1.0 or newer, about 700 MB of free memory (with swap), and Tailscale signed in. List what is missing. On Linux, ask me if I already ran this, because only I can: sudo tailscale set --operator=$USER
+1. Check: which system this is (Linux, macOS or Windows), Node.js 26 or newer, your own version 1.0 or newer, about 700 MB of free memory (with swap). On macOS and Windows also that Tailscale is signed in. List what is missing.
 2. Clone it to the folder hermes-pwa-starter in my home folder, and in it run: npm ci
-3. Run: npm run setup
+3. On Linux only, run: npm run tailscale
+   If it prints a link, send me that link here, tell me to sign in with the same Tailscale account as on my phone, and wait. When I say it is done, run it again, until it says that Tailscale is ready.
+4. Run: npm run setup
    Then open .hermes-pwa/config.json in my home folder and show me what it filled in. Make sure "userId" under "telegram" is the id of the person sending you this message, also when it was left empty. Only that person can get a sign-in code.
-4. Ask me for my name, your name, how you should talk to me, and a name for each Telegram topic you know. Put my answers in that file.
-5. List my scheduled jobs, of every profile. Ask me which ones post in public, message other people, pay or delete. Add those to "jobs" in that file with "risk": "blocked", as docs/EXTEND.md shows, so they can never be started from the phone.
-6. Run: npm test
+5. Ask me for my name, your name, how you should talk to me, and a name for each Telegram topic you know. Put my answers in that file.
+6. List my scheduled jobs, of every profile. Ask me which ones post in public, message other people, pay or delete. Add those to "jobs" in that file with "risk": "blocked", as docs/EXTEND.md shows, so they can never be started from the phone.
+7. Run: npm test
    Tell me the result as it is.
-7. Run: npm run app:install
-   Give me the address it prints.
-8. Ask me first, then run: npm run plugin
+8. Run: npm run app:install
+   Give me the address it prints. If it prints a link to turn on HTTPS, send me that link, wait until I say it is done, and run it again.
+9. Ask me first, then run: npm run plugin
    With it you can give me a new sign-in code whenever I ask, and it adds one command, /pwa, that does the same. It also tells you that the app can draw tables, diagrams and charts.
-9. Tell me what you installed, what you changed and where, and how to remove it.
-10. Last of all, without waiting for me to ask, run: npm run pair
+10. Tell me what you installed, what you changed and where, and how to remove it.
+11. Last of all, without waiting for me to ask, run: npm run pair
    Send me the address, the code and the steps for my phone that it prints, here in our direct chat only. The code works for 10 minutes. If I say it ran out, make a new one.
 ```
 
@@ -71,12 +74,12 @@ Did the code run out, or do you want to add another phone or a computer? Ask Her
 
 | What you see | What to do |
 | --- | --- |
-| The address does not open | Is Tailscale on, on both the phone and the computer? Is the computer awake? On Windows, are you signed in to it? |
+| The address does not open | Is Tailscale on, on both the phone and the computer? Is the computer awake? Do both use the same Tailscale account? On Windows, are you signed in to it? If you picked another account on Linux, ask your Hermes to run `npm run tailscale -- --other-account` and send you the new link. |
 | The code is refused | It works once, for 10 minutes, and a newer code replaces it. Ask Hermes for a new one. On iPhone, type it in the app on the Home Screen, not in Safari. |
 | `/pwa` is not known | The plugin is not on. Ask your Hermes to run `npm run plugin` in the app's folder. |
 | `/pwa` says you are not the owner, or that it does not know yet | `userId` in the app's settings is empty or not yours. Ask your Hermes to correct it and run `npm run app:install` again. |
-| Tailscale refuses on Linux | Run `sudo tailscale set --operator=$USER` once, then install again. |
-| "Hermes is restarting" does not go away | The app is fine but cannot reach Hermes. Check that the gateway is running: `hermes gateway status`. |
+| Tailscale refuses, or the address stops working after some months | A Tailscale sign-in runs out after a while. On Linux, ask your Hermes to run `npm run tailscale` in the app's folder, send you the link, run it again when you have signed in, and do what it says. On macOS and Windows, sign in again in the Tailscale app. |
+| "Hermes is restarting" does not go away | The app is fine but cannot reach Hermes. Send Hermes a message in Telegram. If it answers, ask it to look at `.hermes-pwa/logs/app.log` and to run `npm run app:install` again. If it does not answer, Hermes itself is off: restart the computer it runs on. |
 | No notifications | On iPhone they only work from the Home Screen app. In More, Settings, tap Test under Notifications. |
 | Topics are called "Topic 12" | Add names under `topics` in the app's settings, or rename them in the app. |
 | Calls are not available | Calls use the ChatGPT sign-in of your Hermes. Sign in there first. |

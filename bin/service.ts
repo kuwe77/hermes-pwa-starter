@@ -63,22 +63,44 @@ StandardError=inherit
 WantedBy=${root ? 'multi-user.target' : 'default.target'}
 `;
 }
-function linux(home: string): Service {
-  const uid = process.getuid?.() ?? 1000; const root = uid === 0; const name = 'hermes-pwa.service';
+/** The app's own Tailscale (bin/own.ts). It needs no network device of its own, so no administrator. */
+export function tailscaleUnit(dir: string, root = false): string {
+  const at = (f: string) => word(path.posix.join(dir, f)).replaceAll('$', '$$$$');
+  return `[Unit]
+Description=Tailscale for Hermes PWA
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=${at('tailscaled')} --tun=userspace-networking --port=0 ${word(`--statedir=${dir}/state`).replaceAll('$', '$$$$')} ${word(`--socket=${dir}/tailscaled.sock`).replaceAll('$', '$$$$')}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=${root ? 'multi-user.target' : 'default.target'}
+`;
+}
+/** One background service of systemd: of this person, or of the whole computer when this is root. */
+export function systemd(home: string, name: string, without: string) {
+  const uid = process.getuid?.() ?? 1000; const root = uid === 0;
   const file = root ? `/etc/systemd/system/${name}` : path.join(home, '.config/systemd/user', name);
   // Over SSH, or when Hermes runs this itself, these two are often missing, and without them systemctl finds nobody to talk to.
   const at = `/run/user/${uid}`; const env: Record<string, string> = root ? {} : { XDG_RUNTIME_DIR: at, DBUS_SESSION_BUS_ADDRESS: `unix:path=${at}/bus` };
   const ctl = (...args: string[]) => run('systemctl', [...(root ? [] : ['--user']), ...args], env);
   return {
-    file, text: (a) => unit(a, home, root), stop: () => { quiet(() => ctl('disable', '--now', name)); },
+    file, root, stop: () => { quiet(() => ctl('disable', '--now', name)); },
     start: () => {
-      // Lets the app run while nobody is signed in to the computer, such as after a restart.
+      // Lets it run while nobody is signed in to the computer, such as after a restart.
       const stays = root || quiet(() => run('loginctl', ['enable-linger', os.userInfo().username]));
       if (stays && !root) for (let i = 0; i < 20 && !fs.existsSync(`${at}/bus`); i++) wait(250);
-      try { ctl('daemon-reload'); ctl('enable', name); ctl('restart', name); } catch (e) { throw new Error(`systemd did not start the app: ${said(e)}\n${!root && fs.existsSync('/run/systemd/system') && !fs.existsSync(`${at}/bus`) ? 'Your user has no systemd session here. On Debian or Ubuntu, run "sudo apt install dbus-user-session", restart the computer, and install again.' : 'If this computer has no systemd, keep "npm start" running with what it does have.'} The address is already open.`); }
+      try { ctl('daemon-reload'); ctl('enable', name); ctl('restart', name); } catch (e) { throw new Error(`systemd did not start it: ${said(e)}\n${!root && fs.existsSync('/run/systemd/system') && !fs.existsSync(`${at}/bus`) ? 'Your user has no systemd session here. On Debian or Ubuntu, run "sudo apt install dbus-user-session", restart the computer, and install again.' : without}`); }
       if (!stays) return `The app stops when you sign out of this computer. To keep it running: sudo loginctl enable-linger ${os.userInfo().username}`;
     },
   };
+}
+function linux(home: string): Service {
+  const s = systemd(home, 'hermes-pwa.service', 'If this computer has no systemd, keep "npm start" running with what it does have. The address is already open.');
+  return { file: s.file, text: (a) => unit(a, home, s.root), start: () => s.start(), stop: () => s.stop() };
 }
 
 // ---- Windows ---------------------------------------------------------------
