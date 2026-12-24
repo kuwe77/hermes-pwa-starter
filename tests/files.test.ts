@@ -8,13 +8,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import type { Ctx, Env } from '../server/ctx.ts';
 import type { FileItem } from '../shared/types.ts';
+import { clear } from './clear.ts';
 
 // config.ts reads these once, so they are set before anything of ours is imported.
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'files-test-')));
+const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'files-test-')));
 const home = path.join(root, 'home'); const hermes = path.join(home, '.hermes');
 fs.mkdirSync(hermes, { recursive: true });
-process.env.HOME = home; process.env.HERMES_HOME = hermes; process.env.HERMES_PWA_DATA = path.join(root, 'data');
-after(() => fs.rmSync(root, { recursive: true, force: true }));
+process.env.HOME = process.env.USERPROFILE = home; process.env.HERMES_HOME = hermes; process.env.HERMES_PWA_DATA = path.join(root, 'data');
+after(() => clear(root));
 
 const { Hono } = await import('hono');
 const { serve } = await import('@hono/node-server');
@@ -60,7 +61,7 @@ test('capture copies once, shares identical content and survives the original be
   const again = files.capture(src, sent({ messageId: '2' }))!;
   assert.notEqual(again, id);
   assert.equal(files.storedPath(again), files.storedPath(id));
-  assert.equal(fs.statSync(files.storedPath(id)!).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(files.storedPath(id)!).mode & 0o777, 0o600);
   fs.unlinkSync(src);
   assert.equal(files.capture(src, sent()), id);
   assert.ok(files.storedPath(id)!.startsWith(path.join(root, 'data/files')));
@@ -91,10 +92,11 @@ test('a missing file is remembered once and picked up when it appears', async ()
 test('links to secrets, renamed databases, keys, folders and odd paths are refused', () => {
   const { db, files } = setup();
   const secret = put('.ssh/id_rsa', 'x', home); const link = path.join(hermes, 'cache/scratch/holiday.png');
-  fs.mkdirSync(path.dirname(link), { recursive: true }); fs.symlinkSync(secret, link);
-  const linkDir = path.join(home, 'Documents/pics'); fs.mkdirSync(path.dirname(linkDir), { recursive: true }); fs.symlinkSync(path.dirname(secret), linkDir);
+  fs.mkdirSync(path.dirname(link), { recursive: true }); // Windows asks for a right to make links, which not everyone has.
+  let linked = true; const point = (to: string, at: string) => { try { fs.symlinkSync(to, at); } catch (e) { if (process.platform !== 'win32') throw e; linked = false; } }; point(secret, link);
+  const linkDir = path.join(home, 'Documents/pics'); fs.mkdirSync(path.dirname(linkDir), { recursive: true }); point(path.dirname(secret), linkDir);
   const made = path.join(root, 'renamed.db'); const d = new DatabaseSync(made); d.exec('CREATE TABLE t(a)'); d.close();
-  const bad = [link, path.join(linkDir, 'id_rsa'), path.join(linkDir, 'gone.png'), put('cache/scratch/photo.jpg', fs.readFileSync(made)), put('cache/scratch/notes.md', '-----BEGIN OPENSSH PRIVATE KEY-----\nabc'), path.join(hermes, 'cache/scratch'), 'cache/scratch/x.png', '/etc/hosts', path.join(hermes, 'cache/images/../../auth.json'), path.join(hermes, 'cache/images/a\0.png')];
+  const bad = [...(linked ? [link, path.join(linkDir, 'id_rsa'), path.join(linkDir, 'gone.png')] : []), put('cache/scratch/photo.jpg', fs.readFileSync(made)), put('cache/scratch/notes.md', '-----BEGIN OPENSSH PRIVATE KEY-----\nabc'), path.join(hermes, 'cache/scratch'), 'cache/scratch/x.png', '/etc/hosts', path.join(hermes, 'cache/images/../../auth.json'), path.join(hermes, 'cache/images/a\0.png')];
   for (const p of bad) assert.equal(files.capture(p, sent()), null, p);
   assert.equal((db.prepare('SELECT count(*) n FROM files').get() as { n: number }).n, 0);
 });

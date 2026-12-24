@@ -14,6 +14,7 @@ import { COOKIE } from './auth.ts';
 import { body } from './body.ts';
 import { HttpError } from './cards.ts';
 import { DATA_DIR, HERMES_HOME, ORIGINS, PRIVATE_BOTS } from './config.ts';
+import { fromHome, program, WINDOWS } from './system.ts';
 import { peekHermesDb } from './crons.ts';
 import type { Ctx, Env, FilesApi } from './ctx.ts';
 import { cleanAssistant } from './hermes/clean.ts';
@@ -38,7 +39,7 @@ const THUMBS = path.join(DATA_DIR, 'thumbs');
 // ---- what may be copied --------------------------------------------------
 // A path in a message is untrusted text, so this is an allow list of places plus a deny list of names inside them.
 const HERMES_OK = /^(?:cache\/(?:audio|documents|generated|images|scratch|screens|screenshots|videos|vision)|workspace|scratch|uploads|task-artifacts|artifacts|creative|media|image_cache|audio_cache|cron\/output)\/./;
-const HOME_NO = /^(?:library|applications|go)\//;
+const HOME_NO = /^(?:library|applications|appdata|snap|go)\//;
 const DENY_DIR = /(?:^|\/)(?:secrets?|credentials?|keychains?|keys|ssh|cookies?|mcp-tokens|browser-profiles?|private-fill)\//;
 const DENY_NAME = [
   /^\./, /\.env(?:\.|$)/, /^env(?:rc)?$/, /^auth\.(?:json|lock)/, /^config\.ya?ml/, /^id_(?:rsa|dsa|ecdsa|ed25519)/, /^(?:authorized_keys|known_hosts|netrc|credentials|cookies|login data|web data|local state|session-token)(?:$|[.-])/,
@@ -47,11 +48,14 @@ const DENY_NAME = [
 const SECRET_WORD = /secret|token|passw|credential|cookie|oauth|keychain|api[ _-]?key|private[ _-]?key|service[ _-]?account|recovery[ _-]?(?:code|key|phrase)|seed[ _-]?phrase/;
 const FINISHED = /\.(?:png|jpe?g|gif|webp|heic|avif|svg|mp4|mov|m4v|webm|mp3|m4a|wav|ogg|opus|pdf|docx?|pptx?|html?)$/;
 
-/** Judges a path whose symlinks are already resolved. Lower-cased because macOS file names ignore case. */
-export function allowedPath(real: string, home: string, hermes: string): boolean {
-  const p = real.toLowerCase(); const name = path.basename(p);
+/** Judges a path whose symlinks are already resolved. Lower-cased because file names on macOS and Windows ignore case. On Linux only the two folders themselves are compared as written: another person's home may differ by one capital. */
+export function allowedPath(real: string, home: string, hermes: string, platform = process.platform): boolean {
+  const plain = (x: string) => (platform === 'win32' ? x.replaceAll('\\', '/') : x); const same = (x: string) => (platform === 'linux' ? plain(x) : plain(x).toLowerCase());
+  // `x.kdbx::$DATA` opens x.kdbx on Windows, under a name the list below does not know.
+  if (platform === 'win32' && real.indexOf(':', 2) >= 0) return false;
+  const whole = same(real); const name = path.posix.basename(whole).toLowerCase();
   if (DENY_NAME.some((r) => r.test(name)) || (SECRET_WORD.test(name) && !FINISHED.test(name))) return false;
-  const inside = (root: string) => (p.startsWith(root.toLowerCase() + '/') ? p.slice(root.length + 1) : null);
+  const inside = (root: string) => { const r = `${same(root)}/`; return whole.startsWith(r) ? whole.slice(r.length).toLowerCase() : null; };
   const h = inside(hermes);
   const rel = h ?? inside(home);
   if (rel === null || /(?:^|\/)\./.test(rel) || DENY_DIR.test(rel)) return false;
@@ -166,12 +170,13 @@ const decode = (s: string) => { try { return decodeURIComponent(s); } catch { re
 
 /** What a cron run actually said: its response, or everything below the rule for a script job. The prompt is not output. */
 export function cronOutput(doc: string): string {
+  doc = doc.replace(/\r\n?/g, '\n'); // Hermes on Windows writes both.
   const i = doc.lastIndexOf('\n## Response\n');
   if (i >= 0) return doc.slice(i + 13);
   const rule = doc.indexOf('\n---\n');
   return doc.includes('\n## Prompt\n') || rule < 0 ? '' : doc.slice(rule + 5);
 }
-const PLAIN_PATH = /(?:^|[\s`"'(:])((?:~|\/Users)\/[^\n`"'<>|]+?\.(?:png|jpe?g|webp|gif|mp4|mov|mp3|m4a|pdf|docx|xlsx|pptx|csv|html|svg|zip))(?=$|[\s`"'),.])/gim;
+const PLAIN_PATH = /(?:^|[\s`"'(:])((?:~\/|\/(?:Users|home|root)\/|[A-Za-z]:[\\/])[^\n`"'<>|]+?\.(?:png|jpe?g|webp|gif|mp4|mov|mp3|m4a|pdf|docx|xlsx|pptx|csv|html|svg|zip))(?=$|[\s`"'),.])/gim;
 
 // ---- serving ---------------------------------------------------------------
 const INERT = "default-src data: blob:; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; connect-src data: blob:; object-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'; frame-ancestors 'self'";
@@ -243,8 +248,9 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
 
   function capture(input: string, meta: Meta): string | null {
     if (typeof input !== 'string' || input.includes('\0') || input.length > 1024) return null;
-    const p = path.normalize(input.startsWith('~/') ? path.join(os.homedir(), input.slice(2)) : input);
-    if (!path.isAbsolute(p)) return null;
+    const p = path.normalize(fromHome(input));
+    // On Windows only a path on a drive: looking at \\\\name\\share would sign in to a stranger's machine.
+    if (!path.isAbsolute(p) || (WINDOWS && !/^[A-Za-z]:\\/.test(p))) return null;
     const mine = given(p); if (mine) return mine;
     // A cron rewrites the same path every run, so each run keeps its own copy.
     const key = meta.messageId ?? (meta.cronId ? `cron:${meta.cronId}:${meta.at}` : '');
@@ -262,7 +268,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
     try { src = fs.realpathSync.native(p); st = fs.statSync(src); } catch (e) {
       // Remembered so the library can say it existed; looked for again on the next read.
       // Cache names are unique, so an earlier copy under the same name is the same file.
-      const twin = p.includes('/cache/') ? (q.earlier.get(p, meta.at) as { sha: string; mime: string; size: number; stored_path: string } | undefined) : undefined;
+      const twin = /[\\/]cache[\\/]/.test(p) ? (q.earlier.get(p, meta.at) as { sha: string; mime: string; size: number; stored_path: string } | undefined) : undefined;
       if (twin) return put(twin.sha, twin.mime, twin.size, twin.stored_path);
       const lost = path.join(real(path.dirname(p)), path.basename(p));
       if (!old && (e as NodeJS.ErrnoException).code === 'ENOENT' && allowedPath(lost, home, hermes)) put(null, EXT[extOf(p)] ?? 'application/octet-stream', null, null);
@@ -284,7 +290,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
   async function upload(file: File, topicId: string | null): Promise<string> {
     if (!file.size) throw new HttpError(400, 'That file is empty', 'empty');
     if (file.size > UPLOAD_MAX) throw tooBig();
-    if (!roomFor(file.size)) throw new HttpError(507, 'The Mac is almost out of disk space, so this was not saved', 'disk_full');
+    if (!roomFor(file.size)) throw new HttpError(507, 'The computer is almost out of disk space, so this was not saved', 'disk_full');
     const tmp = path.join(INCOMING, `in-${randomUUID()}`);
     try {
       await pipeline(Readable.fromWeb(file.stream() as any), fs.createWriteStream(tmp, { mode: 0o600 }));
@@ -307,7 +313,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
   // Where Hermes itself keeps what arrives by Telegram, under the same kind of name, so it is looked after and cleared out like the rest.
   const DOCS = path.join(HERMES_HOME, 'cache/documents');
   /** The file they sent from here, given the path Hermes was told. It is still under its own name and is not a second file. */
-  const given = (p: string) => { if (/^upload_/.test(path.basename(p)) && p.startsWith(`${path.dirname(DOCS)}/`)) return (q.pictured.get(path.basename(p)) as { id: string } | undefined)?.id ?? null; const m = /^doc_([0-9a-f]{8})([0-9a-f]{4})_/.exec(path.basename(p)); return m && path.dirname(p) === DOCS ? (q.given.get(`${m[1]}-${m[2]}-%`) as { id: string } | undefined)?.id ?? null : null; };
+  const given = (p: string) => { if (/^upload_/.test(path.basename(p)) && p.startsWith(`${path.dirname(DOCS)}${path.sep}`)) return (q.pictured.get(path.basename(p)) as { id: string } | undefined)?.id ?? null; const m = /^doc_([0-9a-f]{8})([0-9a-f]{4})_/.exec(path.basename(p)); return m && path.dirname(p) === DOCS ? (q.given.get(`${m[1]}-${m[2]}-%`) as { id: string } | undefined)?.id ?? null : null; };
   /** Hermes gives a picture a name of its own. Remembered, so the chat shows their file and not a copy of it. */
   const pictured = (id: string, p: string) => { if (typeof p === 'string' && p) q.picture.run(path.basename(p), id); };
   function handOver(id: string): string | null {
@@ -330,7 +336,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
   }
 
   // ---- thumbnails ------------------------------------------------------------
-  const ffmpeg = [...(process.env.PATH ?? '').split(':'), path.join(os.homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => path.join(d, 'ffmpeg')).find((f) => path.isAbsolute(f) && fs.existsSync(f)) ?? null;
+  const ffmpeg = program('ffmpeg'); const heif = program('heif-convert');
   const making = new Map<string, Promise<string | null>>(); const hopeless = new Set<string>();
   let lane: Promise<unknown> = Promise.resolve();
   const run = (cmd: string, args: string[]) => new Promise<Buffer>((ok, no) => execFile(cmd, args, { encoding: 'buffer', timeout: 20_000, maxBuffer: 60 * MB }, (e, out) => (e ? no(e) : ok(out))));
@@ -342,9 +348,9 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
       const later = await frame(src, '1').catch(() => null);
       return later?.length ? later : frame(src, '0');
     }
-    if (r.mime === 'image/heic') { // sharp's build has no HEVC decoder; macOS does.
+    if (r.mime === 'image/heic') { // sharp's build has no HEVC decoder. macOS has one, and on Linux heif-convert (libheif) is one.
       const jpg = path.join(INCOMING, `in-${randomUUID()}.jpg`);
-      try { await run('/usr/bin/sips', ['-s', 'format', 'jpeg', '-Z', '1600', src, '--out', jpg]); return fs.readFileSync(jpg); } finally { fs.rmSync(jpg, { force: true }); }
+      try { if (process.platform === 'darwin') await run('/usr/bin/sips', ['-s', 'format', 'jpeg', '-Z', '1600', src, '--out', jpg]); else if (heif) await run(heif, [src, jpg]); else return null; return fs.readFileSync(jpg); } finally { fs.rmSync(jpg, { force: true }); }
     }
     // Read as bytes, not a path, so an SVG has no folder to pull neighbouring files from.
     if (r.mime === 'image/svg+xml') return (r.size ?? 0) > 5 * MB ? null : fs.readFileSync(src);
@@ -356,7 +362,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
     if (hopeless.has(r.sha!)) return Promise.resolve(null);
     let job = making.get(out);
     if (!job) {
-      // One at a time: a full grid of photos must not crowd out the live chat on the same Mac.
+      // One at a time: a full grid of photos must not crowd out the live chat on the same computer.
       job = lane.then(async () => {
         const from = await picture(r, src);
         if (!from) return null;
@@ -440,7 +446,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
     return out.sort((a, b) => b.at - a.at);
   }
   async function indexShelves() {
-    // Many at once would hold up the live chat on the same Mac. The next pass carries on from here.
+    // Many at once would hold up the live chat on the same computer. The next pass carries on from here.
     let budget = 200;
     for (const shelf of SHELVES) for (const { file, at, size } of await onShelf(shelf)) {
       const key = `disk:${file}`;
@@ -465,7 +471,7 @@ export function createFiles(db: DatabaseSync, opts: { index?: boolean } = {}): F
       if (!x) continue;
       try { rows = x.prepare("SELECT id, content, timestamp FROM messages WHERE id>? AND role='assistant' AND content LIKE '%MEDIA:%' ORDER BY id LIMIT 100").all(doneTo(key)) as typeof rows; } catch (e) { console.error('[files] index bot', bot, (e as Error).message); } finally { x.close(); }
       for (const r of rows) {
-        for (const p of cleanAssistant(String(r.content)).paths) if (![...PRIVATE_BOTS].some((b) => p.includes(`/profiles/${b}/`))) capture(p, { topicId: null, messageId: `${key}:${r.id}`, origin: 'assistant', at: Math.round(r.timestamp * 1000) });
+        for (const p of cleanAssistant(String(r.content)).paths) if (![...PRIVATE_BOTS].some((b) => p.replaceAll('\\', '/').includes(`/profiles/${b}/`))) capture(p, { topicId: null, messageId: `${key}:${r.id}`, origin: 'assistant', at: Math.round(r.timestamp * 1000) });
         q.mark.run(key, r.id);
         await pause(5);
       }

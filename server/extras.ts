@@ -86,7 +86,7 @@ export function nextRuns(list: Job[], now: number, limit = 3) {
 }
 
 export interface DayRun { id: string; cronId: string; name: string; at: number; kind: 'ok' | 'bad' | 'next' }
-/** `ok` said something, `silent` had nothing to report, `failed` includes runs the Mac missed. */
+/** `ok` said something, `silent` had nothing to report, `failed` includes runs the computer missed. */
 export function cronToday(now: number): { runs: { ok: number; failed: number; silent: number; total: number }; failed: CronRun[]; spoke: DayRun[] } {
   const runs = { ok: 0, failed: 0, silent: 0, total: 0 }; const failed: CronRun[] = []; const spoke: DayRun[] = [];
   const db = openHermesDb('cron/executions.db'); // opened per read: an immutable handle never sees new rows
@@ -100,7 +100,7 @@ export function cronToday(now: number): { runs: { ok: number; failed: number; si
       if (r.status === 'completed') { const quiet = r.delivery_outcome === 'suppressed'; runs[quiet ? 'silent' : 'ok']++; if (!quiet) spoke.push({ id: r.id, cronId: r.job_id, name: names.get(r.job_id) ?? 'Removed job', at, kind: 'ok' }); }
       else if (['failed', 'unknown', 'missed'].includes(r.status)) {
         runs.failed++;
-        failed.push({ id: r.id, cronId: r.job_id, cronName: names.get(r.job_id) ?? 'Removed job', startedAt: at, ms: r.finished_at ? Math.max(0, Date.parse(r.finished_at) - at) : null, status: r.status === 'missed' ? 'missed' : 'error', silent: false, preview: preview(redact(r.error ?? (r.status === 'missed' ? 'The Mac was off or asleep' : 'It stopped without saying why')), 200) });
+        failed.push({ id: r.id, cronId: r.job_id, cronName: names.get(r.job_id) ?? 'Removed job', startedAt: at, ms: r.finished_at ? Math.max(0, Date.parse(r.finished_at) - at) : null, status: r.status === 'missed' ? 'missed' : 'error', silent: false, preview: preview(redact(r.error ?? (r.status === 'missed' ? 'The computer was off or asleep' : 'It stopped without saying why')), 200) });
       }
     }
   } finally { db.close(); }

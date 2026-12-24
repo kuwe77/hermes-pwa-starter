@@ -2,7 +2,7 @@
 
 **Your own [Hermes Agent](https://github.com/NousResearch/hermes-agent), as an app on your phone.**
 
-It runs on your Mac, talks to the Hermes you already have, and installs on an iPhone from Safari. No App Store and no server to rent.
+It runs on the computer your Hermes is on, whether that is Linux, macOS or Windows. You open it on your phone or in any browser. No app store, and no extra server to rent.
 
 [**Let your Hermes set it up**](docs/TUTORIAL.md) · [Versi Bahasa Melayu](docs/TUTORIAL.ms.md) · [Set it up by hand](#set-it-up) · [Make it yours](docs/EXTEND.md)
 
@@ -52,7 +52,7 @@ Questions work the same way. Pick one of the answers Hermes offers, or type your
 - **Usage.** Tokens by day, topic, bot and model.
 - **Bots.** See, change, pause or add the bots in your Hermes.
 
-Also in the app: alerts from your own scripts, plugins and the marketplace, Hermes' vault, search through every chat, and Face ID.
+Also in the app: alerts from your own scripts, plugins and the marketplace, Hermes' vault, search through every chat, and Face ID or a passkey to sign back in.
 
 It works on a computer as well, with the chats beside the conversation:
 
@@ -73,7 +73,7 @@ This is a community project. It is not made or supported by Nous Research.
 ```mermaid
 flowchart TB
   phone["Your phone"]
-  subgraph mac["Your Mac"]
+  subgraph home["Your computer"]
     app["Hermes PWA"] <-->|"local only"| hermes["Your Hermes<br/>chats, jobs, files"]
   end
   phone <-->|"private, over Tailscale"| app
@@ -89,55 +89,88 @@ What your Hermes sends to its own AI provider stays as it is today. The dotted l
 
 There are two ways. Both end at the same place.
 
-- **Let your Hermes do it:** copy the prompt in [docs/TUTORIAL.md](docs/TUTORIAL.md) and send it. ([Versi Bahasa Melayu](docs/TUTORIAL.ms.md))
-- **By hand:** follow the steps below.
+- **Let your Hermes do it:** copy the prompt in [docs/TUTORIAL.md](docs/TUTORIAL.md) and send it in Telegram. You do not need a terminal, except for one command on Linux. ([Versi Bahasa Melayu](docs/TUTORIAL.ms.md))
+- **By hand:** follow the steps below. They are the same on Linux, macOS and Windows.
 
 You need:
 
-- a Mac that stays on, with Hermes 1.0 or newer running on it
-- [Node.js](https://nodejs.org) 26 or newer
-- [Tailscale](https://tailscale.com/download) on the Mac and on the phone, signed in to the same account, with HTTPS certificates turned on in its admin page
+- a computer that stays on, with Hermes 1.0 or newer running on it, not inside Docker
+- [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26 or newer
+- [Tailscale](https://tailscale.com/download) on that computer and on your phone, signed in to the same account, with MagicDNS and HTTPS Certificates turned on in its admin page, under DNS
 - optional: `ffmpeg`, for pictures of videos in Files
+
+On Linux, allow your own user to open an address, once:
+
+```bash
+sudo tailscale set --operator=$USER
+```
+
+Then, on any system (on Windows, use Command Prompt, because PowerShell blocks `npm` until you allow scripts):
 
 ```bash
 git clone https://github.com/kuwe77/hermes-pwa-starter.git
 ```
 
 ```bash
-cd hermes-pwa-starter && npm ci
+cd hermes-pwa-starter
 ```
 
 ```bash
 npm run setup
 ```
 
-That writes `~/.hermes-pwa/config.json` from what is on your Mac. Open it, add your name and your topic names, then:
+That writes `.hermes-pwa/config.json` in your home folder from what is on the computer. Open it and add your name and your topic names. Check that `userId` is your own Telegram id, because only that person can ask for a sign-in code. If several people have a direct chat with your Hermes, it is left empty for you to fill in. Then:
 
 ```bash
-./scripts/install.sh
+npm run app:install
 ```
 
-It builds the app, keeps it running in the background, and gives it an address only your own Tailscale devices can open.
+It fetches what the app is made of, builds it, keeps it running in the background, and gives it an address only your own Tailscale devices can open.
 
-## Put it on your iPhone
+| System | How it keeps running |
+| --- | --- |
+| Linux | A systemd user service. As root, a system service. |
+| macOS | A launch agent. |
+| Windows | A small script in your Startup folder. It runs while you are signed in to Windows. With Hermes in WSL2, install the app and Tailscale inside WSL2 and follow Linux. |
 
-1. Turn on Tailscale on the phone and open the address in Safari. Tap Share, then Add to Home Screen.
-2. On the Mac, run `npm run pair` to get a code. It works once, for 10 minutes.
-3. Open Hermes **from the Home Screen** and type the code there. A code typed in Safari signs in Safari, not the app.
-4. In the app: More, Settings, Turn on under Notifications, then Set up Face ID.
+Last, let your Hermes hand out sign-in codes. This adds a small plugin to your Hermes. It does not restart it.
+
+```bash
+npm run plugin
+```
+
+## Sign in
+
+If your Hermes did the setup, it has already sent you the address and a code. Otherwise, or when you add another device, ask it in your direct Telegram chat, in your own words:
+
+```text
+Give me the code for the app
+```
+
+The code works once, for 10 minutes. Only you can get one this way: the plugin checks your Telegram id, and never gives a code in a group. The command `/pwa` does the same without the AI, so it also works while Hermes is busy.
+
+Turn on Tailscale on the device, then:
+
+- **iPhone or iPad:** open the address in Safari, tap Share, then Add to Home Screen. Open Hermes **from the Home Screen** and type the code there. A code typed in Safari signs in Safari, not the app.
+- **Android:** open the address in Chrome and type the code. Then open the menu and tap Add to Home screen.
+- **A computer:** open the address in your browser and type the code.
+
+Then go to More, Settings, and tap Turn on under Notifications. Set up Face ID or a passkey there too, so you can sign back in without a code.
+
+Without Telegram, or without the plugin, `npm run pair` prints the same code on the computer.
 
 ## Settings
 
-Everything about you is in `~/.hermes-pwa/config.json`, outside this folder, so you never publish it by accident. After a change, run `./scripts/install.sh` again.
+Everything about you is in `.hermes-pwa/config.json` in your home folder, outside this one, so you never publish it by accident. After a change, run `npm run app:install` again.
 
 | Field | What it is |
 | --- | --- |
 | `origin` | The address of the app. Changing it later means adding the app to the phone again. |
-| `port` | The port on the Mac. |
+| `port` | The port on the computer. |
 | `owner` | Your name, as Hermes knows you in a Telegram group. |
 | `assistant` | The name of your main bot. |
 | `language` | How it should talk on calls and in new bots, in your own words. |
-| `telegram.userId`, `telegram.groupId` | Which chats to show. Leave empty if you do not use Telegram. To look for them again, take the `telegram` part out and run `npm run setup`. |
+| `telegram.userId`, `telegram.groupId` | Which chats to show. `userId` is also the only person who can get a sign-in code in Telegram. Leave empty if you do not use Telegram. To look for them again, take the `telegram` part out and run `npm run setup`. |
 | `topics` | Topic number to name, such as `"12": "Ideas"`. |
 | `bots` | Topic number to the Hermes profile that answers in it. |
 | `privateBots` | Profiles that belong to someone else. They are listed, but the app never reads their jobs' results, memory or chats, and changes nothing of theirs. |
@@ -149,40 +182,50 @@ Everything about you is in `~/.hermes-pwa/config.json`, outside this folder, so 
 
 ## Keep it safe
 
-Whoever is signed in to this app can talk to your Hermes, and your Hermes can act on your Mac. So:
+Whoever is signed in to this app can talk to your Hermes, and your Hermes can act on your computer. So:
 
 - Keep it on Tailscale. Never put it on Tailscale Funnel or a public address.
-- Each device pairs once. Remove one you lost under More, Settings.
+- Each device signs in once, with its own code. Remove one you lost under More, Settings.
 - The app does not take passwords or keys in a chat. The vault page saves them straight into Hermes' own vault and never shows them again.
-- Your messages stay in Hermes' own database. The app keeps its own data in `~/.hermes-pwa`.
+- Your messages stay in Hermes' own database. The app keeps its own data in `.hermes-pwa` in your home folder.
 
 ## Update, check, remove
 
+To update:
+
 ```bash
-git pull && npm ci && ./scripts/install.sh
+git pull
 ```
+
+```bash
+npm run app:install
+```
+
+If you added the plugin, also:
+
+```bash
+npm run plugin
+```
+
+To run the tests:
 
 ```bash
 npm test
 ```
 
-To remove it, stop the app and close its address. Hermes, Telegram and your chats are not touched.
+To remove it, this stops the app and closes its address. Hermes, Telegram and your chats are not touched.
 
 ```bash
-launchctl bootout gui/$UID/local.hermes-pwa; rm ~/Library/LaunchAgents/local.hermes-pwa.plist ~/.hermes-pwa/installed.json
+npm run app:remove
 ```
 
-```bash
-tailscale serve --https=8447 off
-```
+If you added the plugin, also run `hermes -p default plugins disable hermes-pwa`, then delete the folder `plugins/hermes-pwa` in your Hermes folder.
 
-Use the port from your `origin`. If `tailscale` is not a command on your Mac, write `/Applications/Tailscale.app/Contents/MacOS/Tailscale` instead. If you added the Hermes plugin, also run `hermes plugins disable hermes-pwa`, then delete `~/.hermes/plugins/hermes-pwa`.
+Your settings and copies of files stay in `.hermes-pwa` in your home folder until you delete it yourself.
 
-Your settings and copies of files stay in `~/.hermes-pwa` until you delete that folder yourself.
+## What is tested where
 
-## Other systems
-
-Only macOS is tested. On Linux, `npm run build && npm start` under your own service manager may work, but nobody has checked it.
+The tests, the build and a full install and removal run by themselves on Linux, macOS and Windows after every change. Tailscale and Hermes are stand-ins there. With a real Hermes and a real phone, only macOS and iPhone are used every day. If something is off on your system, please open an issue.
 
 ## Licence
 

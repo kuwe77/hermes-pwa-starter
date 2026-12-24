@@ -129,5 +129,5 @@ try:
 except Bad as e:
     answer = {"error": str(e), "status": 400}
 except Exception:  # Its own words could repeat what was typed, so they stay here.
-    answer = {"error": "The vault could not be opened on the Mac", "status": 503}
+    answer = {"error": "The vault could not be opened on the computer", "status": 503}
 sys.stdout.write(json.dumps(answer))

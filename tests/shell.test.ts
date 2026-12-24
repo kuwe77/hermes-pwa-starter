@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-/** public/sw.js on a make-believe phone. `net` is the Mac: what each path answers, or nothing when it is out of reach. */
+/** public/sw.js on a make-believe phone. `net` is the computer: what each path answers, or nothing when it is out of reach. */
 function phone(net: Record<string, string>, stores: Record<string, Record<string, string>> = {}) {
   const O = 'https://mac.test'; const path = (u: any) => new URL(typeof u === 'string' ? u : u.url, O).pathname; const on: Record<string, (e: any) => void> = {};
   const answer = (at: string, text: string) => new Response(text, { headers: { 'content-type': text.startsWith('<') ? 'text/html; charset=UTF-8' : 'text/javascript' } });
@@ -20,7 +20,7 @@ const html = (n: string) => `<!doctype html><script src="/assets/${n}.js"></scri
 test('the app opens from the phone, and the newer one behind it is there the next time', async () => {
   const net: Record<string, string> = { ...rest, '/': html('one'), '/assets/one.js': 'ONE' }; const p = phone(net); await p.fire('install'); await p.fire('activate'); assert.equal(await p.open(), html('one'));
   net['/'] = html('two'); net['/assets/two.js'] = 'TWO'; delete net['/assets/one.js']; assert.equal(await p.open(), html('one')); assert.equal(await p.get('/assets/one.js'), 'ONE'); assert.equal(await p.open(), html('two')); assert.equal(await p.get('/assets/two.js'), 'TWO');
-  for (const k of Object.keys(net)) delete net[k]; assert.equal(await p.open(), html('two'), 'and with the Mac out of reach');
+  for (const k of Object.keys(net)) delete net[k]; assert.equal(await p.open(), html('two'), 'and with the computer out of reach');
 });
 
 test('a build that is only half there is not kept, whether its script is missing or answered with the page', async () => {

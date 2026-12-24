@@ -280,7 +280,7 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
     if (!skills.some((s) => same(s.name))) throw new HttpError(400, 'This bot does not have that skill', 'bad_skill');
     // Names Hermes keeps switched off without listing them here must survive the write.
     const kept = configList(id, 'skills', 'disabled');
-    if (!kept) throw new HttpError(409, 'The skill list on the Mac is written in a way this app cannot change safely. Switch this one there.', 'config');
+    if (!kept) throw new HttpError(409, 'The skill list on the computer is written in a way this app cannot change safely. Switch this one there.', 'config');
     const off = [...new Set([...kept, ...skills.filter((s) => !s.enabled).map((s) => s.name)])].filter((n) => !same(n));
     const r = await ask(ctx, 'profiles.configure', { name: id, disabled_skills: on ? off : [...off, name] });
     if (r.ok === false || r.applied?.skills === false) throw new HttpError(502, 'Hermes did not save that skill', 'not_saved');
@@ -318,18 +318,18 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
     if (input.soul !== undefined) {
       if (typeof input.soul !== 'string' || !input.soul.trim()) throw new HttpError(400, 'The soul cannot be empty', 'empty_soul');
       if (input.soul.length > 60_000) throw new HttpError(400, 'That soul is too long. Keep it under 60,000 characters.', 'too_long');
-      if (input.soul.includes(HIDDEN)) throw new HttpError(400, `Something in this soul was hidden as a secret. Edit it on the Mac so "${HIDDEN}" does not replace the real text.`, 'hidden_text');
+      if (input.soul.includes(HIDDEN)) throw new HttpError(400, `Something in this soul was hidden as a secret. Edit it on the computer so "${HIDDEN}" does not replace the real text.`, 'hidden_text');
       change.soul = input.soul;
     }
     if (input.description !== undefined) {
       if (typeof input.description !== 'string') throw new HttpError(400, 'The description must be text', 'bad_description');
-      if (input.description.includes(HIDDEN)) throw new HttpError(400, `Something in this description was hidden as a secret. Edit it on the Mac so "${HIDDEN}" does not replace the real text.`, 'hidden_text');
+      if (input.description.includes(HIDDEN)) throw new HttpError(400, `Something in this description was hidden as a secret. Edit it on the computer so "${HIDDEN}" does not replace the real text.`, 'hidden_text');
       change.description = input.description.trim().slice(0, 500);
     }
     if (input.model !== undefined || input.provider !== undefined) {
       const model = String(input.model ?? b.model); const rows = await offers((l) => l.some((r) => (!input.provider || r.provider === input.provider) && r.models.includes(model)));
       const row = input.provider ? rows.find((r) => r.provider === input.provider) : rows.find((r) => r.provider === b.provider && r.models.includes(model)) ?? rows.find((r) => r.models.includes(model));
-      if (!row?.models.includes(model)) throw new HttpError(400, 'That model is not available on this Mac', 'bad_model');
+      if (!row?.models.includes(model)) throw new HttpError(400, 'That model is not available on this computer', 'bad_model');
       Object.assign(change, { model, provider: row.provider, ...(input.confirm === true ? { confirm_expensive_model: true } : {}) });
     }
     if (!Object.keys(change).length) throw new HttpError(400, 'Nothing to change', 'empty');
@@ -379,7 +379,7 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
   app.post('/api/topics/:id/model', async (c) => {
     const t = lane(c.req.param('id')); const input = await body(c); const model = String(input.model ?? ''); const provider = String(input.provider ?? '');
     const has = (l: { provider: string; models: string[] }[]) => l.some((r) => r.provider === provider && r.models.includes(model));
-    if (!has(await offers(has))) throw new HttpError(400, 'That model is not available on this Mac', 'bad_model');
+    if (!has(await offers(has))) throw new HttpError(400, 'That model is not available on this computer', 'bad_model');
     const failed = (e: any) => { if (e instanceof HttpError) return e; console.error('[hermes] session.mutate', e?.reason ?? 'failed'); return e?.reason === 'model_resolution_failed' ? new HttpError(409, 'Hermes could not switch to that model. Its sign-in may have run out.', 'model_failed') : new HttpError(503, 'Hermes did not confirm the change. Check the model in a moment.', 'hermes'); };
     try {
       const at = await ctx.gw.rpc<any>('session.resume', { session_id: t.sessionId, omit_messages: true });

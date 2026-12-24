@@ -21,7 +21,7 @@ import { cast, CLAY, fresh, Head, type Look, type Mood } from './Head.tsx';
 
 const E = encodeURIComponent; const DAY = 864e5;
 
-// One list of bots for the whole page: every head on it asks who looks like what, and the Mac should be asked once.
+// One list of bots for the whole page: every head on it asks who looks like what, and the computer should be asked once.
 let team: Bot[] | null = null; let tried = false; let asked = ''; const told = new Set<() => void>(); const hear = (f: () => void) => { told.add(f); return () => { told.delete(f); }; };
 function useBots() {
   const tick = useApp((s) => (s.me ? `${s.botTick}:${s.synced}` : ''));
@@ -32,7 +32,7 @@ const NONE: Record<string, string> = {}; let casting: { key: unknown[]; all: Map
 function useAll() { useBots(); const topics = useApp((s) => s.topics); const known = useApp((s) => s.me?.settings.heads) ?? NONE; const key = [topics?.map((t) => `${t.id} ${t.name} ${t.lockedTo}`).join('|'), team, known]; if (!casting || casting.key.some((k, i) => k !== key[i])) casting = { key, all: cast(topics ?? [], team?.map((b) => b.id), known) }; return casting.all; }
 /** Who looks like what. Everyone keeps one head everywhere in the app. */
 function useCast() { const all = useAll(); return (id: string): Look => all.get(id) ?? (id.startsWith('bot:') ? 'general' : 'hermes'); }
-/** A head given for the first time is kept on the Mac, so it is the same on the phone and stays when others come and go. */
+/** A head given for the first time is kept on the computer, so it is the same on the phone and stays when others come and go. */
 function useKeep() {
   const all = useAll(); const topics = useApp((s) => s.topics); const known = useApp((s) => s.me?.settings.heads); const signed = useApp((s) => !!s.me && s.synced > 0); /* not from what the phone remembers */ const sent = useRef(''); const ready = signed && tried && team && topics?.length;
   useEffect(() => { if (!ready) return; const heads = fresh(all, topics, known); const key = Object.keys(heads).join(); if (!key || sent.current === key) return; sent.current = key; api<Settings>('/api/settings', { method: 'PATCH', json: { heads } }).then((r) => useApp.setState((s) => (s.me ? { me: { ...s.me, settings: r } } : {})), () => { sent.current = ''; }); }, [ready, all, known]);

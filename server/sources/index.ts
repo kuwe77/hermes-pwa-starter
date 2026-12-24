@@ -42,7 +42,7 @@ export function createSources(ctx: Ctx, kit: Kit) {
     } catch (e) {
       // Usually a file caught mid-write. The cards keep their last known state and it is read again shortly.
       const missing = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as Error).message === 'store missing';
-      st.ok = false; st.note = missing ? 'Its file is missing on the Mac' : 'Its file could not be read. Trying again.';
+      st.ok = false; st.note = missing ? 'Its file is missing on the computer' : 'Its file could not be read. Trying again.';
       if (!missing) soon(src, 5_000);
     } finally {
       st.busy = false;

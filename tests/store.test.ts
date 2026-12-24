@@ -17,7 +17,7 @@ const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const NOW = Date.now();
 const msg = (i: number, role: Message['role'] = 'assistant', text = `line ${i}`): TimelineItem => ({ type: 'message', at: NOW + i, message: { id: `m:${i}`, topicId: 't:1', role, text, at: NOW + i, media: [], via: 'app' } });
 const card = (id: string, more: Partial<Card> = {}): Card => ({ id, source: 'event', topicId: 't:1', title: id, body: '', media: [], actions: [], state: 'open', result: null, needsYou: true, liveUntil: null, snoozedUntil: null, createdAt: NOW, updatedAt: NOW, ...more });
-/** The Mac: a topic of `have` messages in pages of 40, that takes a message only while `up`. */
+/** The computer: a topic of `have` messages in pages of 40, that takes a message only while `up`. */
 let have: TimelineItem[] = []; let up = true;
 const mac = (path: string): unknown => {
   if (!up) throw new TypeError('offline');
@@ -102,14 +102,14 @@ const phone = { has: async (n: string) => shelves.has(n), keys: async () => [...
 const ME = { device: {}, build: 'x', link: 'live', vapidKey: '', settings: {} } as any;
 const reopen = async () => { s = await import(`../src/lib/store.ts?${++n}`) as typeof s; };
 
-test('a chat opened again is there before the Mac answers, and what the Mac says then takes its place', async () => {
+test('a chat opened again is there before the computer answers, and what the computer says then takes its place', async () => {
   define({ caches: phone }); shelves.clear(); s.signedIn(ME); have = [msg(1), msg(2)]; await s.loadFeed('t:1'); await tick(20);
   let reply = () => {}; answer = (p) => (p.includes('/timeline') ? new Promise((ok) => { const r = mac(p); reply = () => ok(r); }) : mac(p)); have.push(msg(3));
   await reopen(); s.useApp.setState({ me: ME }); await s.restore('t:1'); s.openFeed('t:1'); assert.deepEqual([ids(), feed().stale], [['m:1', 'm:2'], true]);
   const load = s.loadFeed('t:1'); await tick(); assert.deepEqual(ids(), ['m:1', 'm:2']); reply(); await load; assert.deepEqual([ids(), feed().stale], [['m:1', 'm:2', 'm:3'], false]);
 });
 
-test('an alert brings its chat along: the new words show even while the Mac is out of reach', async () => {
+test('an alert brings its chat along: the new words show even while the computer is out of reach', async () => {
   define({ caches: phone }); shelves.clear(); s.signedIn(ME); have = [msg(1)]; await s.loadFeed('t:1'); await tick(20);
   // What public/sw.js does when the alert arrives.
   await (await phone.open('chats-v1')).put('/api/topics/t%3A1/timeline', new Response(JSON.stringify({ items: [msg(1), msg(2)], before: null }))); up = false;

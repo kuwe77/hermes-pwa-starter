@@ -5,11 +5,12 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { Hono } from 'hono';
 import type { Ctx, Env } from '../server/ctx.ts';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa-hooks-'));
 const home = process.env.HERMES_HOME = path.join(root, 'hermes');
 process.env.HERMES_PWA_DATA = path.join(root, 'data');
-after(() => fs.rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 
 const { openStore } = await import('../server/db.ts');
 const { createBus } = await import('../server/bus.ts');
@@ -35,7 +36,7 @@ const send = async (app: Hono<Env>, source: string, payload: unknown, edit: (i: 
 
 test('keys are private, one per source, and survive a restart', () => {
   world(); const a = readSecrets();
-  assert.equal(fs.statSync(secretsFile()).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(secretsFile()).mode & 0o777, 0o600);
   assert.deepEqual(Object.keys(a).sort(), Object.keys(SOURCES).sort());
   assert.equal(new Set(Object.values(a)).size, Object.keys(SOURCES).length);
   world(); assert.deepEqual(readSecrets(), a);

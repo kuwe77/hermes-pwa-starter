@@ -122,7 +122,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
       const { statusCode: code, body: answer } = e as { statusCode?: number; body?: string };
       const dead = code === 404 || code === 410;
       const reason = /"reason"\s*:\s*"(\w+)"/.exec(answer ?? '')?.[1];
-      const words = dead ? 'This device stopped taking alerts. Turn alerts on again there.' : code ? `The push service refused the alert (${reason ?? code})` : 'The Mac could not reach the push service';
+      const words = dead ? 'This device stopped taking alerts. Turn alerts on again there.' : code ? `The push service refused the alert (${reason ?? code})` : 'The computer could not reach the push service';
       q.bad.run(words, dead ? now() : null, s.id);
       if (!dead && attempt < RETRIES.length) later(() => { if (!a.still || a.still()) post(subId, a, data, attempt + 1).catch(oops); }, RETRIES[attempt]);
       return false;
@@ -279,7 +279,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
   return { notify, vapidKey: () => keys.publicKey, opened, settled, bindCards(c: CardsApi) { cards = c; }, register, tick };
 }
 
-/** The Mac posts to this address, so it must be a real push service and nothing on the local network. */
+/** The computer posts to this address, so it must be a real push service and nothing on the local network. */
 function knownService(endpoint: string): boolean {
   try {
     const u = new URL(endpoint);

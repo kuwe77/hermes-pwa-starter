@@ -22,7 +22,7 @@ const frame = (d: Design, o: object = {}) => draw(h(d.Frame, { path: '/', topic:
 const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 for (const d of DESIGNS) {
-  test(`${d.name}: home reaches every topic, every place, and the design picker, on a phone and on a Mac`, () => {
+  test(`${d.name}: home reaches every topic, every place, and the design picker, on a phone and on a computer`, () => {
     place('/');
     for (const wide of [false, true]) {
       const out = frame(d, { wide });
@@ -92,7 +92,7 @@ test('a design keeps its colours to itself', () => {
     for (const s of heads) assert.ok(s.startsWith('@') || s.includes(`[data-design='${id}']`) || /^(from|to|\d+%)/.test(s), s);
   }
 });
-test('a choice the Mac never heard about is sent again and is not undone by the old one', async () => {
+test('a choice the computer never heard about is sent again and is not undone by the old one', async () => {
   const { followDesign } = await import('../src/designs/index.tsx' as string); const { due, setDue } = await import('../src/lib/design.ts'); const sent: string[] = []; const was = g.fetch;
   g.fetch = async (_u: string, o: any) => { sent.push(o.body); return new Response('{}', { headers: { 'content-type': 'application/json' } }); }; g.document.querySelector = () => null; g.document.activeElement = null;
   try {

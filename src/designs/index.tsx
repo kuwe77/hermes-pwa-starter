@@ -16,7 +16,7 @@ export const DESIGNS: Design[] = [glass, crew, room];
 export const useDesign = () => { const id = useDesignId(); return DESIGNS.find((d) => d.id === id) ?? glass; };
 
 const save = (id: string) => api<Settings>('/api/settings', { method: 'PATCH', json: { design: id } }).then((r) => { if (due() === id) setDue(''); useApp.setState((s) => (s.me ? { me: { ...s.me, settings: { ...s.me.settings, design: id } } } : {})); return r; });
-/** The Mac says which design they use. A choice made here that never reached it goes first, and nothing changes under something they are filling in. */
+/** The computer says which design they use. A choice made here that never reached it goes first, and nothing changes under something they are filling in. */
 export function followDesign(theirs: string) {
   const mine = due(); if (mine && mine !== theirs) return void save(mine).catch(() => {}); if (mine) setDue('');
   if (!document.querySelector('dialog[open]') && !document.activeElement?.matches('input, textarea, select')) applyDesign(theirs);

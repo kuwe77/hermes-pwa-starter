@@ -165,20 +165,20 @@ export interface Settings {
   confirmVoiceNotes: boolean;
 }
 
-/** A Hermes plugin that is on the Mac. */
+/** A Hermes plugin that is on the computer. */
 export interface Plugin {
   key: string; name: string; about: string; version: string; on: boolean;
-  /** `market` came from Hermes' reviewed catalog, `own` was made or added by hand on the Mac. */
+  /** `market` came from Hermes' reviewed catalog, `own` was made or added by hand on the computer. */
   from: 'market' | 'own' | 'builtin';
   /** A newer one is out. The number is known only for marketplace plugins. */
   update: boolean; next: string;
-  /** Something newer is out, but Hermes does not review it, so it is updated on the Mac. */
+  /** Something newer is out, but Hermes does not review it, so it is updated on the computer. */
   outside: boolean;
   /** Why it cannot be turned off here, if so. */
   fixed: string;
 }
 export type PluginTier = 'official' | 'verified' | 'community';
-export interface MarketItem { name: string; title: string; about: string; by: string; tier: PluginTier; kind: string; /** The plugin on the Mac that came from this one. */ have: string | null }
+export interface MarketItem { name: string; title: string; about: string; by: string; tier: PluginTier; kind: string; /** The plugin on the computer that came from this one. */ have: string | null }
 export interface MarketPlugin extends MarketItem { version: string; sha: string; repo: string; needs: string[]; issues: string[]; tools: number; /** Why it cannot be added from here, if so. */ no: string }
 /** Something slow being done to a plugin. It stays until they have read how it ended. `ask` means it wants permission first; `unsure` means Hermes never said how it ended. */
 export interface PluginJob { id: number; name: string; title: string; what: 'add' | 'update' | 'on'; state: 'busy' | 'done' | 'failed' | 'ask' | 'unsure'; text: string; more: string[]; /** It worked, but something is left for them to do. */ warn: boolean }

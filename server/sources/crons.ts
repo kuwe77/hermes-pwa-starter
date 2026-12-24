@@ -14,6 +14,7 @@ const SILENT = /^\W*(SILENT|NO[_ ]REPLY)\W*$/i;
  * Agent runs keep the whole prompt above the answer and stamp the answer's length, counted in code points.
  */
 export function delivered(doc: string): { text: string; failed: boolean } | null | undefined {
+  doc = doc.replace(/\r\n?/g, '\n'); // Hermes on Windows writes both.
   if (/^\*\*Mode:\*\* /m.test(doc.slice(0, 600))) {
     if (/^\*\*Status:\*\* silent/m.test(doc.slice(0, 800))) return null;
     const failed = /^\*\*Status:\*\* script failed\s*\n([\s\S]*)$/m.exec(doc);

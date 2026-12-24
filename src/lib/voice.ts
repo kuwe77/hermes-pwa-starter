@@ -1,5 +1,6 @@
 import { api } from './api.ts';
 import { hold } from './shell.ts';
+import { whereAllowed } from './push.ts';
 export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number }
 /** Records one voice note. iOS gives mp4, Chrome webm; both go up as they are. Null when they left before the microphone opened. */
 export async function record(still: () => boolean = () => true): Promise<Recorder | null> {
@@ -16,7 +17,7 @@ export function meter(stream: MediaStream) {
   return { close: () => void ac.close().catch(() => {}), level: () => { an.getByteTimeDomainData(buf); let s = 0; for (const b of buf) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / buf.length) / 34); } };
 }
 export async function transcribe(b: Blob): Promise<string> { const f = new FormData(); f.append('audio', b, b.type.includes('webm') ? 'note.webm' : 'note.m4a'); return (await api<{ text: string }>('/api/voice/transcribe', { form: f })).text; }
-export const micError = (e: unknown) => { const n = (e as Error)?.name; return n === 'NotAllowedError' ? 'Microphone is off for Hermes. Turn it on in iPhone Settings.' : n === 'NotFoundError' ? 'No microphone found.' : (e as Error)?.message || 'Could not start the microphone.'; };
+export const micError = (e: unknown) => { const n = (e as Error)?.name; return n === 'NotAllowedError' ? `Microphone is off for Hermes. Turn it on ${whereAllowed()}.` : n === 'NotFoundError' ? 'No microphone found.' : (e as Error)?.message || 'Could not start the microphone.'; };
 
 export type Said = { id: string; role: 'you' | 'assistant'; text: string };
 /** One phone call and everything it holds open. `over` is final: whatever is still on its way when they hang up is closed as it arrives. */

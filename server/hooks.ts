@@ -78,7 +78,7 @@ const tame = (s: string) => s.replace(/\r\n?/g, '\n').replace(/[\u00ad\u061c\u18
 const toEvent = (r: Json): HookEvent => ({ id: r.id, source: r.source, type: r.type, title: r.title, body: r.body, url: r.url, severity: r.severity, topicId: r.topic_id, at: r.at, test: !!r.test });
 function put(ctx: Ctx, source: string, d: Draft, opt: { test?: boolean; quiet?: boolean; seenAt?: number } = {}): { event: HookEvent; fresh: boolean } {
   const now = Date.now(); const id = `${opt.test ? 'test:' : ''}${source}:${d.key}`;
-  // Their own scripts write real Markdown and are signed on this Mac, so only HTML is taken out of theirs.
+  // Their own scripts write real Markdown and are signed on this computer, so only HTML is taken out of theirs.
   const text = source === 'generic' ? noHtml(d.body ?? '') : tame(d.body ?? '');
   const r = ctx.db.prepare('INSERT OR IGNORE INTO events(id,source,type,title,body,url,severity,topic_id,at,received_at,test) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, source, d.type, opt.test ? `Test: ${d.title}` : d.title, text, d.url ?? null, d.severity ?? 'info', d.topicId ?? SOURCES[source].topicId, Math.round(Math.min(d.at ?? now, now)), now, opt.test ? 1 : 0);

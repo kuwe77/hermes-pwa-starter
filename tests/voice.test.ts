@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,6 +7,7 @@ import { after, test } from 'node:test';
 import { Hono } from 'hono';
 import type { Ctx, Env } from '../server/ctx.ts';
 import type { Credential, Deps } from '../server/voice.ts';
+import { clear } from './clear.ts';
 
 // config.ts makes its folders when it is imported, so the temp data folder has to be set first.
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'voice-test-'));
@@ -13,7 +15,7 @@ process.env.HERMES_PWA_DATA = DATA;
 const { openStore } = await import('../server/db.ts');
 const { HttpError } = await import('../server/cards.ts');
 const V = await import('../server/voice.ts');
-after(() => fs.rmSync(DATA, { recursive: true, force: true }));
+after(() => clear(DATA));
 console.error = () => {};
 
 const OFFER = 'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
@@ -196,7 +198,7 @@ test('transcribe uses ChatGPT, says so, and keeps nothing', async () => {
   assert.deepEqual(uploads(), []);
 });
 
-test('transcribe falls back to the Mac, or goes straight there when chosen', async () => {
+test('transcribe falls back to the computer, or goes straight there when chosen', async () => {
   const s = setup({ replies: [new Response('{}', { status: 415 })] });
   assert.deepEqual((({ text, engine, fellBack }) => ({ text, engine, fellBack }))((await s.req('transcribe', recording())).body), { text: 'dari mac', engine: 'local', fellBack: true });
   const local = setup({ transcriber: 'local' });
@@ -205,9 +207,9 @@ test('transcribe falls back to the Mac, or goes straight there when chosen', asy
 
 test('transcribe failures are explained', async () => {
   const dead = setup({ replies: [new Response('', { status: 500 })], deps: { local: async () => { throw new Error('x'); } } });
-  assert.match((await dead.req('transcribe', recording())).body.error, /^Neither ChatGPT nor the Mac could turn/);
+  assert.match((await dead.req('transcribe', recording())).body.error, /^Neither ChatGPT nor the computer could turn/);
   const own = setup({ transcriber: 'local', deps: { local: async () => { throw new Error('x'); } } });
-  assert.match((await own.req('transcribe', recording())).body.error, /^The Mac could not turn/);
+  assert.match((await own.req('transcribe', recording())).body.error, /^The computer could not turn/);
   const s = setup({ replies: [Response.json({ error: { code: 'audio_too_short' } }, { status: 400 }), Response.json({ text: '' })] });
   assert.equal((await s.req('transcribe', recording())).body.code, 'too_short');
   assert.equal((await s.req('transcribe', recording())).body.code, 'no_speech');
@@ -239,14 +241,17 @@ test('the login is held in memory until shortly before it expires', async () => 
   await assert.rejects(V.createCredentials(async () => ({ token: null }))('use') as Promise<Credential>, /hermes auth/);
 });
 
-test('helper runs give one JSON answer, stop on time and never quote their output', async () => {
-  const py = '/usr/bin/python3';
+const { program } = await import('../server/system.ts');
+// Tried, not only found: Windows has a python3 that does nothing but open its shop.
+const PY = ['/usr/bin/python3', program('python3'), program('python')].find((p) => p && spawnSync(p, ['-c', '']).status === 0); const needs = { skip: PY ? false : 'needs Python' };
+test('helper runs give one JSON answer, stop on time and never quote their output', needs, async () => {
+  const py = PY!;
   assert.deepEqual(await V.runPython(py, 'import json,sys; print(json.dumps(sys.argv[1:]))', ['a'], 10_000), ['a']);
   await assert.rejects(V.runPython(py, 'print("secret-bearer-value")', [], 10_000), (e: Error) => !e.message.includes('secret'));
   await assert.rejects(V.runPython(py, 'import time; time.sleep(30)', [], 300), /timed out/);
 });
 
-test('Hermes is asked to refresh only for real use of an expiring login', async () => {
+test('Hermes is asked to refresh only for real use of an expiring login', needs, async () => {
   const root = fs.mkdtempSync(path.join(DATA, 'hermes-')); fs.mkdirSync(path.join(root, 'hermes_cli'));
   fs.writeFileSync(path.join(root, 'hermes_cli/__init__.py'), '');
   fs.writeFileSync(path.join(root, 'hermes_cli/auth_constants.py'), `import json
@@ -263,7 +268,7 @@ def resolve_codex_runtime_credentials(read_only=False):
     if read_only: return {"api_key": tok(${left}, "stored")}
     ${refreshed}
 `);
-    return V.runPython('/usr/bin/python3', V.CREDENTIAL_PY, [root, mode], 10_000).then((r) => (r.token ? JSON.parse(r.token).who : r));
+    return V.runPython(PY!, V.CREDENTIAL_PY, [root, mode], 10_000).then((r) => (r.token ? JSON.parse(r.token).who : r));
   };
   const fresh = 'return {"api_key": tok(9999, "refreshed")}'; const down = 'raise AuthError()';
   assert.equal(await ask('use', 9999, 'raise SystemExit(3)'), 'stored');
@@ -277,7 +282,7 @@ def resolve_codex_runtime_credentials(read_only=False):
 test('the live environment is the one the install points at', () => {
   const home = fs.mkdtempSync(path.join(DATA, 'home-')); const venv = path.join(home, 'installs/x/environments/y/venv');
   assert.equal(V.hermesPython(home), null);
-  fs.mkdirSync(path.join(venv, 'bin'), { recursive: true }); fs.writeFileSync(path.join(venv, 'bin/python'), '');
+  const bin = path.join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'); fs.mkdirSync(path.dirname(bin), { recursive: true }); fs.writeFileSync(bin, '');
   fs.writeFileSync(path.join(home, 'installs/x/facts.json'), JSON.stringify({ packages: { venv: { environment: venv } } }));
-  assert.equal(V.hermesPython(home), path.join(venv, 'bin/python'));
+  assert.equal(V.hermesPython(home), bin);
 });

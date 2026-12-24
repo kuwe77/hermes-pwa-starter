@@ -27,7 +27,7 @@ const read = (k: string) => { try { return localStorage.getItem(k) || ''; } catc
 const useId = create<{ id: string }>(() => ({ id: (typeof document === 'undefined' ? '' : document.documentElement.dataset?.design) || read('design') || 'glass' }));
 /** The page already wears the last design used here; this puts its tint and any missing piece in place. */
 export const startDesign = () => applyDesign(useId.getState().id);
-/** A choice the Mac has not confirmed yet. It wins over what the Mac remembers. */
+/** A choice the computer has not confirmed yet. It wins over what the computer remembers. */
 export const due = () => read('design-due');
 export const setDue = (id: string) => { try { if (id) localStorage.setItem('design-due', id); else localStorage.removeItem('design-due'); } catch {} };
 export const useDesignId = () => useId((s) => (s.id in parts ? s.id : 'glass'));

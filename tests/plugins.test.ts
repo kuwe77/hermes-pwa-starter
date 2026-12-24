@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Hono } from 'hono';
-// Hermes is a stand-in here: nothing on this Mac is added, turned off or removed.
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-plugins-')); process.env.HERMES_HOME = path.join(root, 'hermes'); process.env.HERMES_PWA_DATA = path.join(root, 'data'); test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+import { clear } from './clear.ts';
+// Hermes is a stand-in here: nothing on this computer is added, turned off or removed.
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-plugins-')); process.env.HERMES_HOME = path.join(root, 'hermes'); process.env.HERMES_PWA_DATA = path.join(root, 'data'); test.after(() => clear(root));
 const { HttpError } = await import('../server/cards.ts'); const P = await import('../server/plugins.ts'); const { RpcError } = await import('../server/hermes/link.ts');
 const sha = 'a'.repeat(40); const entry = (name: string, x: object = {}) => ({ name, title: '', about: '', by: 'someone', tier: 'community', kind: 'tools', version: '1.0.0', sha, repo: 'https://github.com/a/b', needs: [], issues: [], tools: 1, parts: 1, tooOld: false, ...x }) as any;
 const market = [entry('zeta-mail', { about: 'Reads calendar invites' }), entry('calendar', { title: 'Calendar' }), entry('spotify', { tier: 'official', about: 'Play music, or a calendar song' }), entry('skin', { kind: 'desktop', parts: 0 }), entry('future', { tooOld: true }), entry('weixin', { kind: 'platform' }), entry('notes-memory', { kind: 'memory' })];
@@ -19,7 +20,7 @@ function setup(answer: (p: any) => any = () => LIVE, opt: { settle?: number; jam
   const done = async () => { for (let i = 0; i < 200; i++) { const j = (await call('GET', '/api/plugins/jobs')).json.at(-1); if (j && j.state !== 'busy') return j; await new Promise((r) => setTimeout(r, 5)); } throw new Error('never finished'); };
   return { call, asked, notes, done, list };
 }
-test('plugins: their own, the marketplace ones and the built-in ones are told apart, and no folder path leaves the Mac', async () => {
+test('plugins: their own, the marketplace ones and the built-in ones are told apart, and no folder path leaves the computer', async () => {
   const t = setup(); const { json } = await t.call('GET', '/api/plugins'); assert.deepEqual(json.mine.map((p: any) => [p.name, p.from, p.on]), [['Extra push', 'own', true], ['Hermes PWA', 'own', true], ['My mail replies', 'own', true], ['Weixin', 'market', true]]);
   assert.deepEqual(json.builtin.map((p: any) => p.name), ['Telegram chat', 'xAI pictures']); assert.equal(json.mine[3].next, '1.1.0'); assert.ok(!json.mine[1].fixed); assert.deepEqual([json.mine[0].update, json.mine[0].outside], [false, true]); assert.ok(json.builtin[0].fixed); assert.ok(!JSON.stringify(json).includes('secret'));
 });
@@ -36,7 +37,7 @@ test('adding: only a reviewed name at the version they saw, never a link, never 
   assert.equal(j.state, 'done'); assert.match(j.text, /CAL_KEY/); assert.equal(j.warn, true); assert.deepEqual(t.notes, [`plugin.add calendar ${sha}`]);
 });
 test('adding: a plugin Hermes refuses says why, and two never run at once', async () => {
-  let go = () => {}; const t = setup((p) => p.action === 'inspect' ? {} : new Promise((_ok, bad) => { go = () => bad(no(`Security scan blocked it in ${process.env.HOME}/.hermes`)); })); await t.call('POST', '/api/plugins/market/calendar/add', { sha });
+  let go = () => {}; const t = setup((p) => p.action === 'inspect' ? {} : new Promise((_ok, bad) => { go = () => bad(no(`Security scan blocked it in ${os.homedir()}/.hermes`)); })); await t.call('POST', '/api/plugins/market/calendar/add', { sha });
   assert.equal((await t.call('POST', '/api/plugins/market/spotify/add', { sha })).status, 409); assert.equal((await t.call('POST', '/api/plugins/weixin/on', { on: false })).status, 409); assert.equal((await t.call('DELETE', '/api/plugins/weixin')).status, 409); go(); const j = await t.done(); assert.equal(j.state, 'failed'); assert.match(j.text, /blocked it in ~\/\.hermes/); assert.equal(t.asked.length, 1);
 });
 test('changing: the built-in ones stay, and only a marketplace one can be removed', async () => {
@@ -48,7 +49,7 @@ test('changing: the built-in ones stay, and only a marketplace one can be remove
 test('updating: a version that wants more asks first, about that very version, and nothing is forced', async () => {
   const t = setup((p) => (p.accept_capabilities ? LIVE : { ok: false, consent_required: true, sha, delta_lines: ['host capabilities: conversation.cards'] })); const up = (b: object) => t.call('POST', '/api/plugins/weixin/update', b); await up({ yes: true }); let j = await t.done(); assert.equal(j.state, 'ask'); assert.deepEqual(j.more, ['Wants special permission: conversation.cards']); assert.deepEqual(t.asked.at(-1), { action: 'update', name: 'weixin' });
   const w = t.list.find((r) => r.key === 'weixin'); w.catalog_sha = 'c'.repeat(40); await up({ yes: j.id }); j = await t.done(); assert.equal(j.state, 'ask'); assert.ok(!t.asked.at(-1).accept_capabilities, 'a newer one than they were shown asks again');
-  await t.call('GET', '/api/plugins'); w.catalog_sha = sha; await t.call('GET', '/api/plugins'); await up({ yes: j.id }); j = await t.done(); assert.equal(j.state, 'done'); assert.match(j.text, /allowed on the Mac/); assert.deepEqual(t.asked.at(-1), { action: 'update', name: 'weixin', accept_capabilities: true });
+  await t.call('GET', '/api/plugins'); w.catalog_sha = sha; await t.call('GET', '/api/plugins'); await up({ yes: j.id }); j = await t.done(); assert.equal(j.state, 'done'); assert.match(j.text, /allowed on the computer/); assert.deepEqual(t.asked.at(-1), { action: 'update', name: 'weixin', accept_capabilities: true });
   const b = setup(() => ({ ok: false, scan_blocked: true, error: 'x' })); await b.call('POST', '/api/plugins/weixin/update', { force: true }); const k = await b.done(); assert.equal(k.state, 'failed'); assert.match(k.text, /safety check/); assert.deepEqual(b.asked, [{ action: 'update', name: 'weixin' }]);
   assert.equal((await b.call('POST', '/api/plugins/extra_push/update', {})).status, 409); assert.equal(b.asked.length, 1);
 });

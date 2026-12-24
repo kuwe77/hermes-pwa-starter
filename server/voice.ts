@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { body } from './body.ts';
 import { HttpError } from './cards.ts';
 import { ASSISTANT, DATA_DIR, HERMES_HOME, LANGUAGE, OWNER } from './config.ts';
+import { childEnv, WINDOWS } from './system.ts';
 import type { Ctx, Env } from './ctx.ts';
 import { preview } from './hermes/clean.ts';
 import { page } from './hermes/history.ts';
@@ -25,7 +26,7 @@ const MAX_CONTEXT = 6000;
 const STARTS_PER_MINUTE = 6;
 const FRESH_MS = 5 * 60_000;
 
-const LOGIN = "Hermes' ChatGPT login on the Mac needs renewing. Run `hermes auth` there, pick OpenAI Codex, then try again.";
+const LOGIN = "Hermes' ChatGPT login on the computer needs renewing. Run `hermes auth` there, pick OpenAI Codex, then try again.";
 const CHANGED = 'ChatGPT changed how live calls work, so this app needs an update. Typing and voice notes still work.';
 
 export interface Credential { token: string; account: string; expiresAt: number }
@@ -50,7 +51,7 @@ export function hermesPython(home = HERMES_HOME): string | null {
   try {
     return fs.readdirSync(root).map((d) => path.join(root, d, 'facts.json')).filter((f) => fs.existsSync(f))
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
-      .map((f) => path.join(String(JSON.parse(fs.readFileSync(f, 'utf8')).packages?.venv?.environment ?? ''), 'bin/python'))
+      .map((f) => path.join(String(JSON.parse(fs.readFileSync(f, 'utf8')).packages?.venv?.environment ?? ''), WINDOWS ? 'Scripts/python.exe' : 'bin/python'))
       .find((p) => path.isAbsolute(p) && fs.existsSync(p)) ?? null;
   } catch { return null; }
 }
@@ -93,11 +94,10 @@ done(ok=bool(r.get("success")), text=str(r.get("transcript") or ""))
 
 export function runPython(python: string, code: string, args: string[], timeout: number): Promise<any> {
   return new Promise((resolve, reject) => {
-    const env = Object.fromEntries(['HOME', 'PATH', 'USER', 'LANG', 'TMPDIR'].filter((k) => process.env[k]).map((k) => [k, process.env[k]!]));
     // Own process group, so a timeout also ends whatever the transcriber started. -B keeps Hermes' tree untouched.
-    const p = spawn(python, ['-I', '-B', '-c', code, ...args], { env: { ...env, HERMES_HOME }, cwd: DATA_DIR, stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+    const p = spawn(python, ['-I', '-B', '-c', code, ...args], { env: { ...childEnv(), HERMES_HOME }, cwd: DATA_DIR, stdio: ['ignore', 'pipe', 'ignore'], detached: !WINDOWS, windowsHide: true });
     let out = '';
-    const t = setTimeout(() => { try { process.kill(-p.pid!, 'SIGKILL'); } catch {} reject(new Error('timed out')); }, timeout);
+    const t = setTimeout(() => { try { if (WINDOWS) execFile('taskkill', ['/pid', String(p.pid), '/t', '/f'], () => {}); else process.kill(-p.pid!, 'SIGKILL'); } catch {} reject(new Error('timed out')); }, timeout);
     p.stdout.setEncoding('utf8').on('data', (d) => { out += d; });
     p.on('error', (e) => { clearTimeout(t); reject(e); });
     // The output can hold a token, so a parse failure must not quote it.
@@ -122,7 +122,7 @@ export function createCredentials(run: (mode: 'peek' | 'use') => Promise<{ token
 }
 
 export function hermesDeps(): Deps {
-  const python = () => { const p = hermesPython(); if (!p) throw new HttpError(503, 'Hermes was not found on the Mac', 'no_hermes'); return p; };
+  const python = () => { const p = hermesPython(); if (!p) throw new HttpError(503, 'Hermes was not found on the computer', 'no_hermes'); return p; };
   const root = path.join(HERMES_HOME, 'hermes-agent');
   return {
     fetch: (...a) => fetch(...a),
@@ -137,7 +137,7 @@ export function hermesDeps(): Deps {
       try {
         fs.writeFileSync(file, a.bytes, { mode: 0o600 });
         const r = await runPython(python(), LOCAL_PY, [root, file], 220_000);
-        if (!r.ok) throw new Error('the transcriber on the Mac refused or failed');
+        if (!r.ok) throw new Error('the transcriber on the computer refused or failed');
         return String(r.text ?? '');
       } finally { fs.rmSync(file, { force: true }); }
     },
@@ -190,7 +190,7 @@ function refuse(status: number, detail: string): never {
   console.error('[voice] ChatGPT refused the call: HTTP', status);
   if (status === 401) throw new HttpError(503, LOGIN, 'voice_login');
   if (status === 429) throw new HttpError(429, limitMessage(detail), 'voice_limit');
-  if (status === 403 && detail.trimStart().startsWith('<')) throw new HttpError(502, 'ChatGPT blocked the request from this Mac. Wait a few minutes and try again.', 'voice_blocked');
+  if (status === 403 && detail.trimStart().startsWith('<')) throw new HttpError(502, 'ChatGPT blocked the request from this computer. Wait a few minutes and try again.', 'voice_blocked');
   if (status === 402 || status === 403) throw new HttpError(502, 'ChatGPT did not offer this account a live call. The plan may not include it, or ChatGPT changed its voice service.', 'voice_plan');
   if (status === 408 || status >= 500) throw new HttpError(502, "ChatGPT's voice service is having trouble. Try again in a minute.", 'voice_down');
   throw new HttpError(502, CHANGED, 'voice_changed');
@@ -203,7 +203,7 @@ async function post(deps: Deps, url: string, headers: Record<string, string>, pa
     return { status: r.status, text: await r.text(), location: r.headers.get('location') ?? '' };
   } catch (e) {
     const slow = (e as Error).name === 'TimeoutError';
-    throw new HttpError(slow ? 504 : 502, slow ? 'ChatGPT took too long to answer. Try again.' : 'The Mac could not reach ChatGPT. Check its internet connection.', slow ? 'voice_timeout' : 'voice_offline');
+    throw new HttpError(slow ? 504 : 502, slow ? 'ChatGPT took too long to answer. Try again.' : 'The computer could not reach ChatGPT. Check its internet connection.', slow ? 'voice_timeout' : 'voice_offline');
   }
 }
 
@@ -299,7 +299,7 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
     const local = ctx.settings.get().transcriber === 'local';
     return c.json({
       live: { ready: !reason, reason, voices: VOICES },
-      transcribe: { ready: true, engine: local || reason ? 'local' : 'chatgpt', reason: reason && !local ? 'ChatGPT is not signed in, so voice notes are written out on the Mac.' : null },
+      transcribe: { ready: true, engine: local || reason ? 'local' : 'chatgpt', reason: reason && !local ? 'ChatGPT is not signed in, so voice notes are written out on the computer.' : null },
     });
   });
 
@@ -393,14 +393,14 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
     if (engine === 'chatgpt') {
       try { text = await chatgptTranscribe(deps, audio); } catch (e) {
         if (e instanceof HttpError && e.code === 'too_short') throw e;
-        console.error('[voice] ChatGPT transcription failed, using the Mac:', e instanceof HttpError ? e.code : (e as Error).message);
+        console.error('[voice] ChatGPT transcription failed, using the computer:', e instanceof HttpError ? e.code : (e as Error).message);
         engine = 'local'; fellBack = true;
       }
     }
     if (text === null) {
       try { text = await deps.local(audio); } catch (e) {
         console.error('[voice] local transcription failed:', (e as Error).message);
-        throw new HttpError(502, `${fellBack ? 'Neither ChatGPT nor the Mac' : 'The Mac'} could${fellBack ? '' : ' not'} turn that into text. Try again, or type it.`, 'transcribe_failed');
+        throw new HttpError(502, `${fellBack ? 'Neither ChatGPT nor the computer' : 'The computer'} could${fellBack ? '' : ' not'} turn that into text. Try again, or type it.`, 'transcribe_failed');
       }
     }
     text = text.trim();

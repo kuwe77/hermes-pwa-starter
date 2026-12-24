@@ -1,4 +1,4 @@
-/** Signs a sample event and posts it to the app on this Mac.
+/** Signs a sample event and posts it to the app on this computer.
  *  node scripts/hook-send.ts <source> [--file payload.json] [--port 9140]
  *  A sample is marked as a test. A payload from --file is marked too, unless --real is given. */
 import fs from 'node:fs';

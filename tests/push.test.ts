@@ -288,7 +288,7 @@ test('subscribe, status, test and unsubscribe routes', async (t) => {
 test('alert keys are made once, privately, and the real sender signs for the right service', async (t) => {
   const db = openStore(':memory:'); const bus = createBus(); const settings = { get: () => DEFAULTS, set: () => DEFAULTS };
   const a = createPush(db, bus, settings); const file = path.join(process.env.HERMES_PWA_DATA!, 'keys/vapid.json');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(createPush(db, bus, settings).vapidKey(), a.vapidKey());
   assert.equal(Buffer.from(a.vapidKey(), 'base64url').length, 65);
 

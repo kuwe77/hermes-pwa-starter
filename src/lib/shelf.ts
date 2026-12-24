@@ -1,6 +1,6 @@
 import type { Me, TimelinePage, Topic } from '../../shared/types.ts';
 
-/** The newest page of each chat and the list of chats, kept on this phone so the app can draw before the Mac has answered. The alert worker (public/sw.js) puts pages in the same place. Emptied on sign out. */
+/** The newest page of each chat and the list of chats, kept on this phone so the app can draw before the computer has answered. The alert worker (public/sw.js) puts pages in the same place. Emptied on sign out. */
 const NAME = 'chats-v1'; const START = '/start'; const OLD = 21 * 864e5;
 export interface Start { me: Me; topics: Topic[] | null }
 const pages = new Map<string, TimelinePage>(); let open = false;
@@ -9,7 +9,7 @@ const can = () => typeof caches !== 'undefined';
 async function write(at: string, data: unknown) { if (!open || !can()) return; try { const c = await caches.open(NAME); if (open) await c.put(at, new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } })); } catch { /* full, or private browsing: the app only opens slower */ } }
 async function read<T>(at: string): Promise<T | null> { try { if (!can() || !(await caches.has(NAME))) return null; const r = await (await caches.open(NAME)).match(at); return r ? ((await r.json()) as T) : null; } catch { return null; } }
 
-/** Nothing is written until the Mac has said they are signed in. */
+/** Nothing is written until the computer has said they are signed in. */
 export function openShelf() { open = true; }
 export const pageOf = (id: string) => pages.get(id) ?? null;
 export function keepPage(id: string, p: TimelinePage) { if (!open) return; pages.set(id, p); void write(pathOf(id), p); }

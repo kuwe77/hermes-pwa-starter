@@ -6,7 +6,7 @@ import { clearAlerts } from './push.ts';
 import { keepPage, keepStart, openShelf, pageOf, pathOf, readPage, readRest, readStart, wipeShelf } from './shelf.ts';
 import { MINE, moveTo } from './shell.ts';
 
-/** `tail`: the newest moment a loaded page reached. Things pushed in live after it may have a gap before them. `stale`: drawn from this phone, and the Mac has not answered yet. */
+/** `tail`: the newest moment a loaded page reached. Things pushed in live after it may have a gap before them. `stale`: drawn from this phone, and the computer has not answered yet. */
 export interface Feed { items: TimelineItem[]; before: number | null; loaded: boolean; error: string | null; tail?: number; stale?: boolean }
 interface State {
   me: Me | null; signedOut: boolean; link: LinkState | 'offline'; topics: Topic[] | null; feeds: Record<string, Feed>; turns: Record<string, LiveTurn>;
@@ -21,13 +21,13 @@ export async function attempt<T>(p: Promise<T>, ok?: string): Promise<T | null> 
 
 const enc = encodeURIComponent;
 const byTime = (items: TimelineItem[]) => items.sort((a, b) => a.at - b.at);
-// ---- messages that have not reached the Mac ---------------------------------
+// ---- messages that have not reached the computer ---------------------------------
 // Kept on the phone from the moment they press Send, so neither a reload nor closing the app can lose the words.
 let spare: Message[] = []; const flying = new Set<string>();
 const unsent = (): Message[] => { try { return JSON.parse(localStorage.getItem('unsent') ?? '[]'); } catch { return spare; } };
 function keepUnsent(fn: (all: Message[]) => Message[]) { spare = fn(unsent()); try { localStorage.setItem('unsent', JSON.stringify(spare)); } catch {} }
 const words = (t: string) => t.replace(/@file:\S+/g, '').replace(/\s+/g, ' ').trim();
-/** What is still only on this phone for a topic, given the newest page from the Mac. */
+/** What is still only on this phone for a topic, given the newest page from the computer. */
 function waiting(topicId: string, page: TimelineItem[]): TimelineItem[] {
   const have = new Set(page.map(key));
   const there = (m: Message) => have.has(m.id) || have.has(`n:${m.clientId}`) || (!!words(m.text) && page.some((i) => i.type === 'message' && i.message.role === 'you' && i.message.id.startsWith('m:') && i.at >= m.at - 5000 && words(i.message.text) === words(m.text)));
@@ -43,7 +43,7 @@ export function dropUnsent(topicId: string, clientId: string) {
   void api(`/api/scheduled/${enc(clientId)}`, { method: 'DELETE' }).catch(() => {});
 }
 
-/** Puts the newest page of a chat in place, whether it came from the Mac or was kept on this phone. */
+/** Puts the newest page of a chat in place, whether it came from the computer or was kept on this phone. */
 function settle(id: string, p: TimelinePage, stale: boolean) {
   set((s) => {
     const cur = s.feeds[id];
@@ -93,7 +93,7 @@ export async function restore(topicId: string | null) {
   if (start?.me && !get().me && !get().signedOut) set({ me: start.me, topics: get().topics ?? start.topics });
   setTimeout(() => void readRest(), 600);
 }
-/** The Mac has said they are signed in: from now on things may be kept. */
+/** The computer has said they are signed in: from now on things may be kept. */
 export function signedIn(me: Me) { openShelf(); set({ me, signedOut: false }); }
 export function forgetPhone() { era++; last = 0; /* The next sign in starts from nothing, not from where this one stopped. */ warmed.clear(); set({ feeds: {}, turns: {}, topics: null, open: null, synced: 0 }); forgetQuotes(); void wipeShelf(); }
 let saving: ReturnType<typeof setTimeout> | undefined;

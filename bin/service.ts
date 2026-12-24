@@ -1,0 +1,108 @@
+/** Keeps the app running in the background: launchd on macOS, systemd on Linux, the Startup folder on Windows. No administrator rights are used. */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export interface About { app: string; node: string; log: string; /** Settings of this computer the app has to know as well, such as HERMES_HOME. */ env: Record<string, string> }
+export interface Service { file: string; text(a: About): string | Buffer; start(a: About): string | void; stop(app: string): void }
+
+const LABEL = 'local.hermes-pwa';
+const run = (bin: string, args: string[], env: Record<string, string> = {}) => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, windowsHide: true, env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PSMODULEPATH')), ...env } }); // Windows' own PowerShell cannot use the modules of a newer one that started us.
+const quiet = (f: () => unknown) => { try { f(); return true; } catch { return false; } };
+const wait = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** A background service starts with a short PATH, and the app looks for ffmpeg and Hermes' own tools on it. */
+const PATHS = (node: string, home: string) => [path.posix.dirname(node), `${home}/.local/bin`, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':');
+
+// ---- macOS -----------------------------------------------------------------
+const xml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+export function plist({ app, node, log, env }: About, home: string): string {
+  const all = Object.entries({ PATH: PATHS(node, home), ...env }).map(([k, v]) => `<key>${k}</key><string>${xml(v)}</string>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key><array><string>${xml(node)}</string><string>${xml(`${app}/server/index.ts`)}</string></array>
+  <key>WorkingDirectory</key><string>${xml(app)}</string>
+  <key>EnvironmentVariables</key><dict>${all}</dict>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ThrottleInterval</key><integer>5</integer>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>${xml(log)}</string><key>StandardErrorPath</key><string>${xml(log)}</string>
+</dict></plist>
+`;
+}
+function mac(home: string): Service {
+  const file = path.join(home, 'Library/LaunchAgents', `${LABEL}.plist`); const me = `gui/${process.getuid?.()}`;
+  return {
+    file, text: (a) => plist(a, home), stop: () => { quiet(() => run('launchctl', ['bootout', `${me}/${LABEL}`])); },
+    // The old one takes a moment to leave, and until then launchd refuses the new one.
+    start: () => { let why = ''; for (let i = 0; i < 5; i++) { wait(1000); try { run('launchctl', ['bootstrap', me, file]); return; } catch (e) { why = said(e); } } throw new Error(`macOS did not start the app: ${why}`); },
+  };
+}
+
+// ---- Linux -----------------------------------------------------------------
+/** systemd reads % and $ in these lines as its own. */
+const word = (s: string) => `"${s.replaceAll('\\', '\\\\').replaceAll('"', '\\"').replaceAll('%', '%%')}"`;
+export function unit({ app, node, log, env }: About, home: string, root: boolean): string {
+  const all = Object.entries({ ...(root ? { HOME: home } : {}), PATH: PATHS(node, home), ...env }).map(([k, v]) => `Environment=${word(`${k}=${v}`)}`).join('\n');
+  return `[Unit]
+Description=Hermes PWA
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=${app.replaceAll('%', '%%')}
+ExecStart=${word(node).replaceAll('$', '$$$$')} ${word(`${app}/server/index.ts`).replaceAll('$', '$$$$')}
+${all}
+Restart=always
+RestartSec=5
+StandardOutput=append:${log.replaceAll('%', '%%')}
+StandardError=inherit
+
+[Install]
+WantedBy=${root ? 'multi-user.target' : 'default.target'}
+`;
+}
+function linux(home: string): Service {
+  const uid = process.getuid?.() ?? 1000; const root = uid === 0; const name = 'hermes-pwa.service';
+  const file = root ? `/etc/systemd/system/${name}` : path.join(home, '.config/systemd/user', name);
+  // Over SSH, or when Hermes runs this itself, these two are often missing, and without them systemctl finds nobody to talk to.
+  const at = `/run/user/${uid}`; const env: Record<string, string> = root ? {} : { XDG_RUNTIME_DIR: at, DBUS_SESSION_BUS_ADDRESS: `unix:path=${at}/bus` };
+  const ctl = (...args: string[]) => run('systemctl', [...(root ? [] : ['--user']), ...args], env);
+  return {
+    file, text: (a) => unit(a, home, root), stop: () => { quiet(() => ctl('disable', '--now', name)); },
+    start: () => {
+      // Lets the app run while nobody is signed in to the computer, such as after a restart.
+      const stays = root || quiet(() => run('loginctl', ['enable-linger', os.userInfo().username]));
+      if (stays && !root) for (let i = 0; i < 20 && !fs.existsSync(`${at}/bus`); i++) wait(250);
+      try { ctl('daemon-reload'); ctl('enable', name); ctl('restart', name); } catch (e) { throw new Error(`systemd did not start the app: ${said(e)}\nIf this computer has no systemd, keep "npm start" running with what it does have. The address is already open.`); }
+      if (!stays) return `The app stops when you sign out of this computer. To keep it running: sudo loginctl enable-linger ${os.userInfo().username}`;
+    },
+  };
+}
+
+// ---- Windows ---------------------------------------------------------------
+const vb = (s: string) => `"${s.replaceAll('"', '""')}"`;
+export function script({ app, node, log, env }: About): string {
+  return ['\' Hermes PWA: keeps the app running, without a window. Deleting this file ends it at the next restart.', 'Option Explicit', 'Dim sh, fso', 'Set sh = CreateObject("WScript.Shell")', 'Set fso = CreateObject("Scripting.FileSystemObject")',
+    ...Object.entries(env).map(([k, v]) => `sh.Environment("PROCESS").Item(${vb(k)}) = ${vb(v)}`),
+    `sh.CurrentDirectory = ${vb(app)}`, 'Do While fso.FileExists(WScript.ScriptFullName)',
+    `  sh.Run ${vb(`cmd /d /s /c ""${node}" "${path.win32.join(app, 'server', 'index.ts')}" >> "${log}" 2>&1"`)}, 0, True`, '  WScript.Sleep 3000', 'Loop', ''].join('\r\n');
+}
+function windows(home: string): Service {
+  const file = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'hermes-pwa.vbs');
+  const shell = (cmd: string, env: Record<string, string>) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], env);
+  return {
+    file, text: (a) => Buffer.from(`\ufeff${script(a)}`, 'utf16le'),
+    // The keeper first, or it would start the app again. Both are found by the full path of our own files.
+    stop: (app) => { try { shell("$ErrorActionPreference = 'Stop'; foreach ($w in @(@('wscript.exe',$env:HPWA_KEEPER),@('node.exe',$env:HPWA_APP))) { Get-CimInstance Win32_Process -Filter \"Name='$($w[0])'\" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($w[1].ToLower()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }; exit 0", { HPWA_KEEPER: file, HPWA_APP: path.join(app, 'server', 'index.ts') }); } catch (e) { throw new Error(`Windows did not stop the app: ${said(e)}`); } },
+    // Started by Windows itself, so it does not end with the window, or the Hermes command, that ran the installer.
+    start: () => { try { shell("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'wscript.exe \"' + $env:HPWA_KEEPER + '\"' }; if ($r.ReturnValue -ne 0) { throw \"code $($r.ReturnValue)\" }", { HPWA_KEEPER: file }); } catch (e) { throw new Error(`Windows did not start the app: ${said(e)}`); } },
+  };
+}
+
+export const said = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().slice(0, 600);
+export function service(platform = process.platform, home = os.homedir()): Service {
+  if (platform === 'darwin') return mac(home); if (platform === 'linux') return linux(home); if (platform === 'win32') return windows(home);
+  throw new Error('This installer knows Linux, macOS and Windows. Elsewhere, run "npm run build", then keep "npm start" running with what your system has.');
+}

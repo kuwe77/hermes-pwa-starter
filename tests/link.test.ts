@@ -4,12 +4,14 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-link-'));
 Object.assign(process.env, { HERMES_HOME: root, HERMES_PWA_DATA: path.join(root, 'data') });
 const door = net.createServer((s) => s.on('data', (d) => { const verb = JSON.parse(String(d)).verb; s.end(JSON.stringify({ ok: true, result: verb === 'identify' ? { hermes_home: root, instance_id: 'i', api_origin: 'http://127.0.0.1:1' } : { ticket: 't' } }) + '\n'); }));
-await new Promise<void>((ok) => door.listen(path.join(root, 'gateway.sock'), ok));
-after(() => { door.close(); fs.rmSync(root, { recursive: true, force: true }); });
+const { gatewayAddress } = await import('../server/system.ts');
+await new Promise<void>((ok) => door.listen(gatewayAddress(root), ok));
+after(() => { door.close(); clear(root); });
 
 /** A socket that opens at once and answers every call except where told to stay silent. */
 class Fake extends EventTarget {

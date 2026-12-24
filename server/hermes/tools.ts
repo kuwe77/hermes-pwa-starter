@@ -1,5 +1,5 @@
 /** What a tool call is doing, in plain words. The raw name stays available in the step detail. */
-const base = (p: unknown) => String(p ?? '').split('/').filter(Boolean).pop() ?? '';
+const base = (p: unknown) => String(p ?? '').split(/[\\/]/).filter(Boolean).pop() ?? '';
 const host = (u: unknown) => { try { return new URL(String(u)).hostname.replace(/^www\./, ''); } catch { return ''; } };
 export function toolLabel(name: string, args: any = {}, context = ''): string {
   const a = args && typeof args === 'object' ? args : {};
@@ -12,7 +12,7 @@ export function toolLabel(name: string, args: any = {}, context = ''): string {
   if (/web_search/.test(n)) return `Searching the web${a.query ? ` for ${String(a.query).slice(0, 40)}` : ''}`;
   if (/web_extract|fetch|crawl/.test(n)) return `Reading ${host(a.url ?? a.urls?.[0]) || 'a page'}`;
   if (/browser/.test(n)) return host(a.url) ? `Opening ${host(a.url)}` : 'Using the browser';
-  if (/computer/.test(n)) return 'Using the Mac';
+  if (/computer/.test(n)) return 'Using the computer';
   if (/skill/.test(n)) return `Loading ${a.name ?? 'a skill'}`;
   if (/delegate|subagent|spawn/.test(n)) return 'Sending a helper';
   if (/image|draw/.test(n)) return 'Making an image';

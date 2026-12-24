@@ -65,7 +65,7 @@ export const CardView = memo(function CardView({ card, showTopic, skip, onReply 
     {card.snoozedUntil && card.snoozedUntil > Date.now() ? <p className="sm muted">Asking again {full(card.snoozedUntil)}</p> : null}
   </article>;
 });
-/** Their wording stays on this phone until the Mac has it, so a lost connection or a slip of the thumb costs nothing. */
+/** Their wording stays on this phone until the computer has it, so a lost connection or a slip of the thumb costs nothing. */
 function Rewrite({ card, send, save, onClose }: { card: Card; send: string; save: (text: string) => Promise<boolean>; onClose: () => void }) {
   const [kept, keep] = useTyped(`edit:${card.id}`, ''); const now = card.edit!.text; const [from, setFrom] = useState(now); const text = kept || from; const [blank, setBlank] = useState(false);
   const go = () => { const t = text.trim(); if (from !== now) { setFrom(now); return toast('Hermes changed the draft meanwhile. Look at it first, then save yours again.', true); } onClose(); if (t === now) return keep(''); void save(t).then((ok) => { if (ok) keep(''); }); };

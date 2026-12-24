@@ -1,9 +1,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { hermesHome } from './system.ts';
 
 const home = os.homedir();
-export const HERMES_HOME = process.env.HERMES_HOME || path.join(home, '.hermes');
+export const HERMES_HOME = hermesHome();
 export const DATA_DIR = process.env.HERMES_PWA_DATA || path.join(home, '.hermes-pwa');
 export const DIST = process.env.HERMES_PWA_DIST || path.join(import.meta.dirname, '..', 'dist');
 

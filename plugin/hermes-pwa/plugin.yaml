@@ -1,17 +1,23 @@
 name: hermes-pwa
 label: Hermes PWA
-version: 1.0.0
+version: 1.1.0
 manifest_version: 2
 requires_hermes: ">=1.0.0"
-description: Tells your assistant what the Hermes PWA can draw. It reads no messages, sends nothing and changes nothing.
+description: Ask for the app's code in your direct Telegram chat, or send /pwa, to get a sign-in code for the Hermes PWA. It also tells your assistant what the app can draw. It reads no messages and changes nothing in Hermes.
 author: Hermes PWA contributors
+provides_tools:
+  - hermes_pwa_sign_in
 provides_hooks:
   - pre_llm_call
 config_schema:
   owner_id:
     type: str
     default: ""
-    description: Your Telegram user id. In a group, only your own messages get the note.
+    description: Your Telegram user id. Empty means the one in the app's own settings. In a group, only your own messages get the note.
+  data_dir:
+    type: str
+    default: ""
+    description: The app's data folder, if it is not .hermes-pwa in your home folder.
   render_note:
     type: bool
     default: true

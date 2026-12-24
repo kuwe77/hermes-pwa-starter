@@ -8,11 +8,12 @@ import { after, test } from 'node:test';
 import { Hono } from 'hono';
 import type { CronDeps } from '../server/crons.ts';
 import type { Ctx, Env } from '../server/ctx.ts';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa-crons-'));
 process.env.HERMES_HOME = path.join(root, 'default-home');
 process.env.HERMES_PWA_DATA = path.join(root, 'data');
-after(() => fs.rmSync(root, { recursive: true, force: true }));
+after(() => clear(root));
 
 const { openStore } = await import('../server/db.ts');
 const { createBus } = await import('../server/bus.ts');
@@ -200,7 +201,7 @@ test('a test replay touches cards only and strips every link', async () => {
   const none = (await (await post(w.app, `/api/crons/${SAFE}/test`)).json()) as any;
   const p = w.cards.get(none.cardIds[0])!; assert.deepEqual([none.ok, none.preview, none.cardIds.length, p.state, p.needsYou], [true, true, 1, 'info', false]); assert.match(p.body, /^(Not run yet|No saved run)/); assert.equal(w.calls.length, 0);
 });
-test('a job that stays on the Mac shows its test in the direct chat, else in the first chat, else only in words', () => {
+test('a job that stays on the computer shows its test in the direct chat, else in the first chat, else only in words', () => {
   const w = world(); w.crons.sync(); const t = Date.now() - 3_600_000; w.exec('l1', PAUSED, 'completed', t, 9000); w.output(PAUSED, t + 8000, scriptDoc('Copied 3 events')); w.crons.sync();
   const chats = (...ids: string[]) => { w.ctx.topics.get = ((id: string) => (ids.includes(id) ? { id } : null)) as any; w.ctx.topics.list = (() => ids.map((id) => ({ id }))) as any; return w.crons.replay(PAUSED); };
   const r = chats('dm', 'app:1'); assert.equal(r.topicId, 'dm'); assert.equal(w.cards.get(r.cardIds[0])!.topicId, 'dm');

@@ -8,7 +8,7 @@ export function parseChart(src: string): ChartSpec | null {
 const say = (n: number, u?: string) => { const v = Math.abs(n) >= 10_000 ? compact(n) : n.toLocaleString('en', { maximumFractionDigits: 2 }); return !u ? v : /^(RM|\$|€|£|USD|MYR)/i.test(u) ? `${u}${u.length > 1 ? ' ' : ''}${v}` : `${v}${u === '%' ? '' : ' '}${u}`; };
 export function Chart({ spec, height = 190 }: { spec: ChartSpec; height?: number }) {
   const [at, setAt] = useState<number | null>(null); const box = useRef<SVGSVGElement>(null); const [W, setW] = useState(340);
-  // Drawn at the size it is shown, so labels stay readable on a phone and do not balloon on the Mac.
+  // Drawn at the size it is shown, so labels stay readable on a phone and do not balloon on the computer.
   useEffect(() => { if (!box.current) return; const ro = new ResizeObserver(([e]) => setW(Math.max(200, Math.round(e.contentRect.width)))); ro.observe(box.current); return () => ro.disconnect(); }, []); const { labels, series, unit } = spec;
   const all = series.flatMap((s) => s.values); const max = Math.max(...all, 0) || 1; const min = Math.min(...all, 0);
   const legend = series.length > 1 && <div className="legend">{series.map((s, i) => <span key={i}><i style={{ background: INK[i] }} />{s.name}</span>)}</div>;

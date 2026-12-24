@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-pwa-extras-'));
 process.env.HERMES_HOME = path.join(root, 'hermes');
@@ -16,7 +17,7 @@ const { createBus } = await import('../server/bus.ts');
 const { createCards, HttpError } = await import('../server/cards.ts');
 const { myMidnight } = await import('../server/bots.ts');
 const x = await import('../server/extras.ts');
-test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+test.after(() => clear(root));
 
 const CONFIG = `# top
 secret_key: nope

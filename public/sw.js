@@ -1,4 +1,4 @@
-/* Push, badge and the app's own files, so it opens without waiting for the Mac. Recent chats are kept in CHATS, which only the app creates (when signed in) and deletes (on sign out). */
+/* Push, badge and the app's own files, so it opens without waiting for the computer. Recent chats are kept in CHATS, which only the app creates (when signed in) and deletes (on sign out). */
 const SHELL = 'shell-v4', CHATS = 'chats-v1';
 /** The newest page goes in only together with the files it asks for, so what is kept always works by itself. Older copies of the app go once this one is whole. */
 async function keep(r) {
@@ -39,7 +39,7 @@ async function fetchAhead(url) {
     if (!id || !(await caches.has(CHATS))) return;
     const at = `/api/topics/${id}/timeline`; const r = await fetch(at, { signal: AbortSignal.timeout(10000) });
     if (r.ok && (await caches.has(CHATS))) await (await caches.open(CHATS)).put(at, r);
-  } catch { /* the Mac is out of reach */ }
+  } catch { /* the computer is out of reach */ }
 }
 /** iOS stacks alerts with the same tag instead of replacing them, so the earlier ones are closed by hand. */
 async function closeOld(tag) {
@@ -47,12 +47,12 @@ async function closeOld(tag) {
   const all = await self.registration.getNotifications().catch(() => []);
   for (const n of all) if (n.tag === tag || (tag === 'cards' && String(n.tag).startsWith('card:'))) n.close();
 }
-/** Tells the Mac an alert really got here, and which ones are on display. Kept short, and it can never stop an alert from showing. */
+/** Tells the computer an alert really got here, and which ones are on display. Kept short, and it can never stop an alert from showing. */
 async function arrived(tag) {
   try {
     const on = await self.registration.getNotifications();
     await fetch('/api/push/arrived', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag, showing: on.map((n) => n.tag).slice(0, 20) }), signal: AbortSignal.timeout(1500) });
-  } catch { /* the Mac is out of reach */ }
+  } catch { /* the computer is out of reach */ }
 }
 self.addEventListener('push', (e) => {
   // Safari hands over the alert it is about to show by itself. Leaving it alone keeps Safari's own way of opening it.

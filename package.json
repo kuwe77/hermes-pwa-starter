@@ -12,11 +12,15 @@
     "dev:api": "node --watch server/index.ts",
     "dev:web": "vite",
     "build": "vite build",
-    "start": "NODE_ENV=production node server/index.ts",
+    "start": "node server/index.ts",
+    "smoke": "node tests/smoke.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./tests/isolate.ts --test 'tests/**/*.test.ts'",
-    "setup": "node bin/setup.ts",
-    "pair": "node bin/pair.ts"
+    "test": "node --import ./tests/isolate.ts --test \"tests/**/*.test.ts\"",
+    "setup": "node bin/run.mjs setup",
+    "app:install": "node bin/run.mjs install",
+    "app:remove": "node bin/run.mjs remove",
+    "plugin": "node bin/run.mjs plugin",
+    "pair": "node bin/run.mjs pair"
   },
   "dependencies": {
     "@fontsource-variable/google-sans-flex": "^5.3.5",

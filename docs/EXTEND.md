@@ -2,11 +2,11 @@
 
 The app reads what your Hermes already has. These are the places to add what only you need.
 
-After any change here, run `./scripts/install.sh` again. Until then the app keeps running the old code and the old settings.
+After any change here, run `npm run app:install` again. Until then the app keeps running the old code and the old settings.
 
 ## Jobs that must never be run from the phone
 
-By default every job can be run from the app, after a question. Mark the ones that post in public, message other people, pay or delete, under `jobs` in `~/.hermes-pwa/config.json`. The ids are in `~/.hermes/cron/jobs.json`, and for your other bots in `~/.hermes/profiles/<bot>/cron/jobs.json`.
+By default every job can be run from the app, after a question. Mark the ones that post in public, message other people, pay or delete, under `jobs` in `~/.hermes-pwa/config.json`. The ids are in `cron/jobs.json` in your Hermes folder, and for your other bots in `profiles/<bot>/cron/jobs.json`. That folder is `~/.hermes` on Linux and macOS, and `%LOCALAPPDATA%\hermes` on Windows.
 
 ```json
 "jobs": {
@@ -25,7 +25,7 @@ You can still pause and resume a job, except those of a bot in `privateBots`, wh
 
 ## Alerts from your own scripts
 
-Write a small JSON file and send it from the same Mac:
+Write a small JSON file and send it from the same computer:
 
 ```json
 { "id": "backup-2027-01-05", "title": "Backup failed", "body": "The disk is full.", "severity": "bad" }
@@ -47,7 +47,7 @@ To send from another program, post the JSON to `http://127.0.0.1:9140/hooks/gene
 
 A program with a payload of its own gets one more entry in `SOURCES` in `server/hooks.ts`. Copy `generic` and fill in all five fields: `name`, `topicId`, `how`, `adapt` (turns the payload into a title and a body) and `sample` (used by the Test button). It signs in the same way, with its own key in `hooks.json`. Text from it is treated as written by a stranger, so links and layout in it are taken out.
 
-Services on the internet cannot reach this app, and that is on purpose. Let a script on your Mac fetch from them, or check their signature, and then send the alert.
+Services on the internet cannot reach this app, and that is on purpose. Let a script on your computer fetch from them, or check their signature, and then send the alert.
 
 ## Your own cards
 
@@ -73,7 +73,7 @@ export const ideas = (kit: Kit): Source => ({
 
 Then import it in `server/sources/index.ts` and add it to the list: `const all: Source[] = [crons(kit), ideas(kit)];`
 
-- Paths are inside `~/.hermes`, so this reads `~/.hermes/ideas/list.json`. `at` is in milliseconds.
+- Paths are inside your Hermes folder, so this reads `ideas/list.json` there. `at` is in milliseconds.
 - Give every item its own id. A card you answered stays answered, even while the file still lists it.
 - Anything older than 7 days is left out.
 - A press runs once, even if the phone sends it twice.
@@ -98,7 +98,7 @@ A design is a folder in `src/designs/` with its own frame, colours and, if you w
 
 ## Working on it
 
-The installed app runs from its own folder, so change a second clone and give it its own data:
+The installed app runs from its own folder, so change a second clone and give it its own data. On Windows, run these in Git Bash:
 
 ```bash
 git clone ~/hermes-pwa-starter ~/hermes-pwa-dev && cd ~/hermes-pwa-dev && npm ci && npm run build

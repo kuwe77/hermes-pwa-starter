@@ -5,10 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { rolldown } from 'rolldown';
+import { clear } from './clear.ts';
 
 // Node cannot read .tsx, so the screens are bundled into a throwaway folder and drawn to text. Nothing is fetched.
 const src = path.join(import.meta.dirname, '../src'); const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-pwa-screens-'));
-test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+test.after(() => clear(tmp));
 const g = globalThis as any; const nothing = () => {};
 Object.assign(g, { document: { addEventListener: nothing, documentElement: { dataset: {} }, visibilityState: 'visible' }, location: { origin: 'https://hermes.test', pathname: '/', search: '' }, localStorage: { getItem: nothing, setItem: nothing, removeItem: nothing }, addEventListener: nothing, removeEventListener: nothing, matchMedia: () => ({ matches: false, addEventListener: nothing, removeEventListener: nothing }) });
 const tick = g.setInterval; g.setInterval = nothing; // the live stream's keep-alive would hold the test open
@@ -74,9 +75,11 @@ test('every search hit leads to its own moment', () => {
   assert.equal(ui.hitLink(hit), '/t/t%3A12?at=99'); assert.equal(ui.hitLink({ ...hit, topicId: null }), '/archive/s%201?at=99');
 });
 
-test('settings offers scheduled reports and the address for a Shortcut', () => {
+test('settings offers scheduled reports and the address for a Shortcut, on iPhone only', () => {
   ui.useApp.getInitialState().me = { vapidKey: '', settings: { quietFrom: null, quietTo: null, previews: false, notifyReplies: 'long', notifyCrons: true, notifyEvents: true, notifyReports: false, ladder: [], theme: 'auto', voice: 'cove', transcriber: 'chatgpt', confirmVoiceNotes: true } };
-  const html = draw(ui.Settings); assert.match(html, /aria-checked="false" aria-label="Scheduled reports"/); assert.ok(html.includes('https://hermes.test/share?text='));
+  const as = (userAgent: string) => { const was = Object.getOwnPropertyDescriptor(g, 'navigator')!; Object.defineProperty(g, 'navigator', { configurable: true, value: { userAgent, platform: '', maxTouchPoints: 0 } }); try { return draw(ui.Settings); } finally { Object.defineProperty(g, 'navigator', was); } };
+  const html = as('Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)'); assert.match(html, /aria-checked="false" aria-label="Scheduled reports"/); assert.ok(html.includes('https://hermes.test/share?text='));
+  assert.ok(!as('Mozilla/5.0 (Linux; Android 10; K)').includes('Shortcut')); // it is in Android's own share menu already
 });
 
 test('no screen makes a component inside another one', () => {

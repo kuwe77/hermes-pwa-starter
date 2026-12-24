@@ -4,8 +4,8 @@ import { readPointer, type Re } from '../../shared/reply.ts';
 /** Turns a stored Hermes row into what a person actually typed or read. Pure, so it is tested on real shapes. */
 const ATTACH = /^\[(?:Image|Video|Audio|File|Document|Voice)[^\]\n]*? attached at: ([^\]\n]+)\]\s*$/gim;
 const REPLY_IMG = /^\[Replied-to [a-z]+ '[^'\n]*' saved at: ([^\]\n]+)\]\s*$/gim;
-const DOC = /\[The user sent an? (?:document|video|audio|voice|file|image)[^\n]*?(?:saved at|available at): (\/[^\n]*?\.[A-Za-z0-9]{1,12})\.?(?=[\s\]])[^\n]*\]/g;
-const MEDIA = /(?:^|\s)`?MEDIA:\s*(?:"([^"\n]+)"|((?:\/|~\/)[^\n`"]+?\.[A-Za-z0-9]{1,6}))`?(?=\s|$)/g;
+const DOC = /\[The user sent an? (?:document|video|audio|voice|file|image)[^\n]*?(?:saved at|available at): ((?:\/|[A-Za-z]:[\\/])[^\n]*?\.[A-Za-z0-9]{1,12})\.?(?=[\s\]])[^\n]*\]/g;
+const MEDIA = /(?:^|\s)`?MEDIA:\s*(?:"([^"\n]+)"|((?:\/|~\/|[A-Za-z]:[\\/])[^\n`"]+?\.[A-Za-z0-9]{1,6}))`?(?=\s|$)/g;
 const NOISE_START = /^\[(?:SKILL|CONTEXT COMPACTION|IMPORTANT|INTERNAL NOTIFICATION|Your active task list|Skills pruned|CURRENT RUN TIME|ASYNC DELEGATION|STILL IN PROGRESS|Note:)/;
 
 /** How the note of this app's own plugin starts (plugin/hermes-pwa). Everything after it was written by the plugin, not by a person. */
@@ -51,7 +51,7 @@ export function cleanUser(raw: string): Clean {
   const told = t.search(TOLD); if (told >= 0) t = t.slice(0, told);
   t = t.replace(TAGS, '').replace(/^\[screenshot\]\s*$/gim, '').replace(/\n?\[System: [\s\S]*?\](?=\n|$)/g, '').replace(/\n{3,}/g, '\n\n').trim();
   // The same picture can be named twice: where it arrived, and where it was put for this turn.
-  const named = new Set<string>(); const once = paths.filter((p) => { const n = p.slice(p.lastIndexOf('/')); const k = /[0-9a-f]{8}/.test(n) ? n : p; return !named.has(k) && !!named.add(k); });
+  const named = new Set<string>(); const once = paths.filter((p) => { const n = p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))); const k = /[0-9a-f]{8}/.test(n) ? n : p; return !named.has(k) && !!named.add(k); });
   return { text: t, paths: once, quote, hidden: (!t && !paths.length) || NOISE_START.test(t) };
 }
 

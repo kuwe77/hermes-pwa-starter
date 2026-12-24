@@ -145,17 +145,17 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
 
     app.get('/api/auth/state', (c) => c.json({
       signedIn: !!current(c), passkeys: !!q.keys.get(),
-      // A hint only: any program on this Mac can send this header to the loopback port.
+      // A hint only: any program on this computer can send this header to the loopback port.
       tailnetUser: !!c.req.header('tailscale-user-login'),
     }));
 
     app.post('/api/auth/pair', async (c) => {
       const b = await body(c);
-      if (wrongCodes.full()) throw new HttpError(429, 'Too many wrong codes. Wait ten minutes, then make a new code on the Mac.', 'slow_down');
+      if (wrongCodes.full()) throw new HttpError(429, 'Too many wrong codes. Wait ten minutes, then ask your Hermes for a new code.', 'slow_down');
       const code = normalise(String(b.code ?? '').slice(0, 40));
       if (!q.useCode.run(now(), sha(code), now()).changes) {
         wrongCodes.hit(); audit(null, 'pair.failed');
-        throw new HttpError(400, 'That code is wrong or has run out. Make a new one on the Mac.', 'bad_code');
+        throw new HttpError(400, 'That code is wrong or has run out. Ask your Hermes for a new one in Telegram.', 'bad_code');
       }
       // Already signed in: keep the session, its passkey and its alerts.
       audit(current(c)?.id ?? signIn(c, boundary(c), b.name, false), 'pair');
@@ -228,5 +228,5 @@ const credential = (b: any) => b.credential ?? b;
 
 function deviceName(name: unknown, ua: string): string {
   const typed = typeof name === 'string' ? name.replace(/\p{Cc}/gu, ' ').trim().slice(0, 60) : '';
-  return typed || (/(iPhone|iPad|Android)/.exec(ua)?.[1] ?? (/Mac OS X/.test(ua) ? 'Mac' : 'Device'));
+  return typed || (/(iPhone|iPad|Android)/.exec(ua)?.[1] ?? (/Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux|X11/.test(ua) ? 'Linux' : 'Device'));
 }

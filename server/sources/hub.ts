@@ -9,7 +9,7 @@ export const DAY = 86_400_000;
 /** How far back a source is read. An older card is history and is left out. */
 export const HISTORY = 7 * DAY;
 
-/** What a source says about one card right now. `media` holds paths on the Mac, copied into the app's store once. `news` is worth one alert although it asks nothing. */
+/** What a source says about one card right now. `media` holds paths on the computer, copied into the app's store once. `news` is worth one alert although it asks nothing. */
 export interface Draft { card: Card; media?: string[]; news?: boolean; /** Hermes or they closed it for certain, so an unconfirmed press no longer matters. */ final?: boolean; priv?: Record<string, unknown> }
 export interface Outcome { state: Card['state']; result: string | null }
 export interface Press { card: Card; key: string; actionId: string; input: PressInput }

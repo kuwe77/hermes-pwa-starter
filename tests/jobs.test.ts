@@ -9,9 +9,10 @@ import { createBus } from '../server/bus.ts';
 import { createCards } from '../server/cards.ts';
 import { openStore } from '../server/db.ts';
 import { blank, createMerge } from '../server/sources/hub.ts';
+import { clear } from './clear.ts';
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa-jobs-')); after(() => fs.rmSync(root, { recursive: true, force: true }));
-const risk = (jobs: object, id: string) => { const file = path.join(root, 'c.json'); fs.writeFileSync(file, JSON.stringify({ jobs })); return execFileSync(process.execPath, ['-e', `import(${JSON.stringify(path.join(import.meta.dirname, '../server/cron-safety.ts'))}).then((m) => console.log(JSON.stringify(m.safetyOf({ id: ${JSON.stringify(id)} }))))`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HERMES_PWA_CONFIG: file } }); };
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa-jobs-')); after(() => clear(root));
+const risk = (jobs: object, id: string) => { const file = path.join(root, 'c.json'); fs.writeFileSync(file, JSON.stringify({ jobs })); return execFileSync(process.execPath, ['-e', `import(${JSON.stringify(new URL('../server/cron-safety.ts', import.meta.url).href)}).then((m) => console.log(JSON.stringify(m.safetyOf({ id: ${JSON.stringify(id)} }))))`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, HERMES_PWA_CONFIG: file } }); };
 
 test('jobs marked in config.json are guarded, and a slip in the word stops the app instead of dropping the guard', () => {
   assert.deepEqual(JSON.parse(risk({ aa: { risk: 'blocked', effect: 'Posts in public.' } }, 'aa')), { risk: 'blocked', effect: 'Posts in public.' });

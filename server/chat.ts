@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Card, HookEvent, LiveTurn, MediaItem, Message, SearchHit, TimelineItem, TimelinePage, ToolStep, Topic, TopicSession, TurnState } from '../shared/types.ts';
 import { ASSISTANT, GROUP_CHAT, HERMES_HOME, OWNER_ID, TOPIC_BOTS, TOPIC_NAMES } from './config.ts';
+import { fromHome } from './system.ts';
 import type { Ctx, Env, TopicsApi } from './ctx.ts';
 import { HttpError } from './cards.ts';
 import { pointer, toRe, type Re } from '../shared/reply.ts';
@@ -33,7 +34,7 @@ function patience(approval: boolean): number {
 /** A fence no run of backticks inside the command can close, so the whole command is always on show. */
 const fenced = (cmd: string) => { const f = '`'.repeat(Math.max(3, ...[...cmd.matchAll(/`+/g)].map((m) => m[0].length + 1))); return `${f}sh\n${cmd}\n${f}`; };
 /** What Hermes may ask a chat made here for, that this app never takes. */
-const ASKS: Record<string, string> = { sudo: 'your Mac password', secret: 'a secret key', 'vault.unlock_prompt': 'your vault password', 'vault.save_login': 'a login to save', 'vault.code': 'a sign-in code' };
+const ASKS: Record<string, string> = { sudo: 'the password of your computer', secret: 'a secret key', 'vault.unlock_prompt': 'your vault password', 'vault.save_login': 'a login to save', 'vault.code': 'a sign-in code' };
 const PALETTE = ['#2dd4bf', '#fb923c', '#38bdf8', '#a3e635', '#f472b6', '#fbbf24', '#818cf8', '#4ade80'];
 
 export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi & { start(): void } {
@@ -211,7 +212,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     if (typeof q?.id !== 'string' || refused.has(q.id)) return;
     refused.add(q.id); gw.decline(q.id, 'This app does not take passwords or secrets');
     const lane = bySid.get(q.params?.session_id); const what = ASKS[q.method]; const now = Date.now();
-    if (lane && what) ctx.cards.upsert({ id: `ask:${q.id}`, source: 'approval', topicId: lane.topicId, title: `Hermes asked for ${what}`, body: 'This app never takes passwords or keys, so Hermes went on without it. If the job needs it, do that step on your Mac.', media: [], actions: [], state: 'info', result: null, needsYou: false, liveUntil: null, snoozedUntil: null, createdAt: now, updatedAt: now });
+    if (lane && what) ctx.cards.upsert({ id: `ask:${q.id}`, source: 'approval', topicId: lane.topicId, title: `Hermes asked for ${what}`, body: 'This app never takes passwords or keys, so Hermes went on without it. If the job needs it, do that step on your computer.', media: [], actions: [], state: 'info', result: null, needsYou: false, liveUntil: null, snoozedUntil: null, createdAt: now, updatedAt: now });
   }
 
   for (const src of ['question', 'approval'] as const) ctx.cards.onPress(src, async ({ card, priv, actionId, input }) => {
@@ -307,7 +308,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
   // ---- timeline ----------------------------------------------------------
   function media(paths: string[], row: Row, topicId: string | null): MediaItem[] {
     return paths.map((p) => {
-      const abs = p.startsWith('~/') ? path.join(process.env.HOME!, p.slice(2)) : p;
+      const abs = fromHome(p);
       const fid = ctx.files.capture(abs, { topicId, sessionId: row.sessionId, messageId: String(row.id), origin: row.role === 'user' ? 'you' : 'assistant', at: row.at });
       return (fid && ctx.files.media(fid)) || { fileId: '', kind: 'document', name: path.basename(p), mime: 'application/octet-stream', size: null, missing: true };
     });
@@ -383,7 +384,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
         const pic = await ctx.files.picture(fid);
         if (pic) { const r = await seated(lane, () => gw.rpc('image.attach_bytes', { session_id: lane.sessionId, content_base64: fs.readFileSync(pic.path).toString('base64'), filename: `${path.parse(m.name).name}${EXT[pic.mime]}` }, 60_000)); ctx.files.pictured(fid, r.path); attachments.push({ path: r.path, mime: r.mime }); continue; }
         // Hermes' own file.attach says no to every chat it shares with Telegram. A file from Telegram reaches Hermes as a path in the words, so one from here does too.
-        const at = ctx.files.handOver(fid); if (!at) throw new HttpError(410, `${m.name} is not on the Mac any more. Add it again.`, 'file_gone');
+        const at = ctx.files.handOver(fid); if (!at) throw new HttpError(410, `${m.name} is not on the computer any more. Add it again.`, 'file_gone');
         text = `${text}\n\n${told(m, at)}`.trim();
       }
       if (!text.trim()) text = 'Have a look at this.';

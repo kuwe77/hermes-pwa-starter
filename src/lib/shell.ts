@@ -1,8 +1,8 @@
 import { holding } from './draft.ts';
 
-/** The app itself, kept on the phone by public/sw.js so it opens without waiting for the Mac. */
+/** The app itself, kept on the phone by public/sw.js so it opens without waiting for the computer. */
 const REFS = 'script[src^="/assets/"], link[rel="stylesheet"][href^="/assets/"]';
-/** Which build this page is. The Mac reads the same names out of the page it hands out. Taken at the start: later on, parts loaded on demand add their own. */
+/** Which build this page is. The computer reads the same names out of the page it hands out. Taken at the start: later on, parts loaded on demand add their own. */
 export const MINE = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll(REFS)].map((n) => n.getAttribute('src') ?? n.getAttribute('href')).join() : '';
 /** Fetches the newest build in full, so the next start is that one and needs nothing else. */
 export async function fetchShell(): Promise<boolean> {

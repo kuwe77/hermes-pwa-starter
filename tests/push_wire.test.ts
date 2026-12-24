@@ -11,12 +11,13 @@ import path from 'node:path';
 import tls from 'node:tls';
 import vm from 'node:vm';
 import type { Card } from '../shared/types.ts';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-wire-'));
 process.env.HERMES_PWA_DATA = root; process.env.HERMES_PWA_ORIGIN = 'https://mac.example.ts.net:8447';
 const { createPush } = await import('../server/push.ts'); const { openStore } = await import('../server/db.ts'); const { createBus } = await import('../server/bus.ts');
 const { createCards } = await import('../server/cards.ts'); const { DEFAULTS } = await import('../server/settings.ts');
-test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+test.after(() => clear(root));
 const MIN = 60_000;
 
 /** RFC 8188 and 8291, written out here so the library that encrypts is not the one that checks. */
@@ -42,9 +43,10 @@ function lockScreen() {
   return { shown, badge: () => badge, async push(d: any) { let p: any; on.push({ data: { json: () => d }, waitUntil: (x: any) => { p = x; } }); await p; } };
 }
 
-test('an approval reaches the phone signed and sealed, comes back until answered, then stops', async (t) => {
+const { program } = await import('../server/system.ts'); const openssl = program('openssl', ['C:\\Program Files\\Git\\usr\\bin']);
+test('an approval reaches the phone signed and sealed, comes back until answered, then stops', { skip: openssl ? false : 'needs openssl' }, async (t) => {
   const pem = path.join(root, 'k.pem'); const crt = path.join(root, 'c.pem');
-  execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', pem, '-out', crt, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'ignore' });
+  execFileSync(openssl!, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', pem, '-out', crt, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'ignore' });
   const cas = tls.getCACertificates('default'); tls.setDefaultCACertificates([...cas, fs.readFileSync(crt, 'utf8')]); t.after(() => tls.setDefaultCACertificates(cas));
   const phone = createECDH('prime256v1'); phone.generateKeys(); const auth = randomBytes(16); const screen = lockScreen();
   const got: { headers: any; data: any; ok: boolean }[] = []; let vapid = ''; let aud = ''; let refuse = 0;

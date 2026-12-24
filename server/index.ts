@@ -41,7 +41,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   app.onError((e, c) => {
     if (e instanceof HttpError) return c.json({ error: e.message, code: e.code }, e.status as 400);
     console.error('[http]', c.req.method, new URL(c.req.url).pathname, e);
-    return c.json({ error: 'Something went wrong on the Mac', code: 'internal' }, 500);
+    return c.json({ error: 'Something went wrong on the computer', code: 'internal' }, 500);
   });
   const sec = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
   if (process.env.HERMES_PWA_LOG) app.use('*', async (c, next) => { const t = Date.now(); console.log('>', c.req.path); await next(); console.log('<', c.req.path, c.res.status, Date.now() - t); });

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Hono } from 'hono';
+import { clear } from './clear.ts';
 
 // Hermes' real code on an empty vault of its own in a temp folder. Their vault is never opened.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-vault-')); const agent = path.join(os.homedir(), '.hermes', 'hermes-agent');
@@ -11,7 +12,7 @@ process.env.HERMES_HOME = path.join(root, 'hermes'); process.env.HERMES_PWA_DATA
 // Only the packages Hermes already installed are shared, and nothing here may install more.
 const packages = path.join(os.homedir(), '.hermes', 'installs'); if (fs.existsSync(packages)) fs.symlinkSync(packages, path.join(process.env.HERMES_HOME, 'installs'));
 const { HttpError } = await import('../server/cards.ts'); const v = await import('../server/vault.ts');
-test.after(() => { fs.rmSync(path.join(process.env.HERMES_HOME!, 'installs'), { force: true }); fs.rmSync(root, { recursive: true, force: true }); });
+test.after(() => { fs.rmSync(path.join(process.env.HERMES_HOME!, 'installs'), { force: true }); clear(root); });
 
 const notes: string[] = []; const app = new Hono<any>();
 app.onError((e, c) => (e instanceof HttpError ? c.json({ error: e.message }, e.status as 400) : c.json({ error: String(e) }, 500)));

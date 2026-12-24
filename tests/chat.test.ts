@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, describe, test } from 'node:test';
 import type { Card, TimelinePage, Topic } from '../shared/types.ts';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-pwa-chat-'));
 const H = path.join(root, 'hermes'); fs.mkdirSync(H, { recursive: true });
@@ -56,7 +57,7 @@ const report = (id: string, n: number, at: number) => ctx.cards.upsert({ id, sou
 const alertOf = (id: string, n: number, at: number) => { const event = { id, source: 'generic', type: 'paid', title: `Payment ${id}`, body: '', url: null, severity: 'good' as const, topicId: `t:${n}`, at, test: false }; ctx.db.prepare('INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?,0)').run(id, 'generic', 'paid', event.title, '', null, 'good', event.topicId, at, at); ctx.bus.emit({ type: 'event', event }); };
 const ask = (sid: string, id: string, approval = false, more = {}) => ev(approval ? 'approval.request' : 'clarify.request', sid, approval ? { kind: 'approval', prompt_id: id, execution_generation: 1, command: 'ls', description: 'List files', choices: ['once', 'deny', 'always'], ...more } : { prompt_id: id, execution_generation: 1, question: 'Which one?', choices: ['A', 'B'], ...more });
 gw.emit('up'); await until('every topic attached', () => calls.filter(([m]) => m === 'session.resume').length >= TOPICS.length);
-after(() => { h.close(); fs.rmSync(root, { recursive: true, force: true }); setTimeout(() => process.exit(), 200).unref(); });
+after(() => { h.close(); clear(root); setTimeout(() => process.exit(), 200).unref(); });
 
 describe('chat', { concurrency: true }, () => {
   test('a question answered in Telegram closes; one that ran out of time stays as late', async () => {
@@ -232,7 +233,7 @@ describe('chat', { concurrency: true }, () => {
     const n = () => calls.filter(([m, p]) => m === 'session.resume' && p.session_id === 's19').length; const was = n();
     ev('session.replay_gap', 's19', { latest_seq: 9 }); await until('attached again', () => n() > was);
     gw.emit('request', { id: 'srq-1', method: 'sudo', params: { session_id: 's19' } }); gw.emit('request', { id: 'srq-1', method: 'sudo', params: { session_id: 's19' } });
-    assert.deepEqual(declined, ['srq-1']); const c = ctx.cards.get('ask:srq-1')!; assert.deepEqual([c.topicId, c.needsYou, c.state], ['t:19', false, 'info']); assert.match(c.title, /Mac password/);
+    assert.deepEqual(declined, ['srq-1']); const c = ctx.cards.get('ask:srq-1')!; assert.deepEqual([c.topicId, c.needsYou, c.state], ['t:19', false, 'info']); assert.match(c.title, /password of your computer/);
   });
 
   test('a chat carries its newest file from Hermes, and never their own or a lost one', async () => {

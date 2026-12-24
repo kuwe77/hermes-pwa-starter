@@ -7,6 +7,7 @@ import { redact } from './bots.ts';
 import { body } from './body.ts';
 import { HttpError } from './cards.ts';
 import { ASSISTANT, HERMES_HOME, PRIVATE_BOTS } from './config.ts';
+import { fromHome } from './system.ts';
 import { safetyOf } from './cron-safety.ts';
 import type { Ctx, Env } from './ctx.ts';
 import { openHermesDb } from './db.ts';
@@ -113,7 +114,7 @@ export function scheduleText(s: any, fallback = ''): string {
   return expr;
 }
 
-/** File names carry the Mac's own clock, to the second. */
+/** File names carry the computer's own clock, to the second. */
 function stamp(name: string): number | null {
   const m = name.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)-(\d\d)\.md$/);
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : null;
@@ -281,7 +282,7 @@ export function createCrons(ctx: Ctx, deps: CronDeps) {
     const c = cleanAssistant(r.output ?? '');
     const j = allJobs().find((x) => x.id === cronId);
     const files = c.paths.map((p): MediaItem => {
-      const abs = p.startsWith('~/') ? path.join(process.env.HOME ?? '', p.slice(2)) : p;
+      const abs = fromHome(p);
       const id = ctx.files.capture(abs, { topicId: j ? topicOf(j) : null, cronId, origin: 'cron', at: r.started_at });
       return (id && ctx.files.media(id)) || { fileId: '', kind: 'document', name: path.basename(p), mime: 'application/octet-stream', size: null, missing: true };
     });
@@ -322,7 +323,7 @@ export function createCrons(ctx: Ctx, deps: CronDeps) {
 
   /** Shows what a job last said, inside the app only. It reads the app's own store and writes cards; it has no way to start anything. */
   function replay(id: string): Replay {
-    // A job that stays on the Mac has no topic, and a card without one is on no screen.
+    // A job that stays on the computer has no topic, and a card without one is on no screen.
     const j = need(id); hands(j); const s = safetyOf(j); const now = Date.now(); const topicId = [topicOf(j), 'dm'].find((t) => t && ctx.topics.get(t)) ?? ctx.topics.list()[0]?.id ?? null;
     const row = db.prepare("SELECT * FROM cron_runs WHERE cron_id=? AND status IN ('ok','error') ORDER BY (output IS NOT NULL AND status='ok') DESC, (output IS NOT NULL) DESC, started_at DESC LIMIT 1").get(id) as unknown as RunRow | undefined;
     const cardIds: string[] = [];

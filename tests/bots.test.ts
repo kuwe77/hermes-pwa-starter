@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Hono } from 'hono';
+import { clear } from './clear.ts';
 
 // Every path below is a throwaway folder. Nothing here can reach the live Hermes.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-pwa-bots-'));
@@ -15,7 +16,7 @@ const { openStore } = await import('../server/db.ts');
 const { HttpError } = await import('../server/cards.ts');
 const { redact, persona, register, myMidnight, yamlList } = await import('../server/bots.ts');
 const { GROUP_CHAT } = await import('../server/config.ts');
-test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+test.after(() => clear(root));
 
 const now = Date.now(); const today = myMidnight(now) / 1000; const DAY = 86_400;
 function history(file: string) {
@@ -121,7 +122,7 @@ test('a soul edit is backed up first, and an empty or half-hidden one is refused
   assert.equal((await s.call('/api/bots/quill', 'PATCH', { soul: 'new soul' })).status, 200);
   const dir = path.join(process.env.HERMES_PWA_DATA!, 'backups'); const files = fs.readdirSync(dir);
   assert.equal(files.length, 1); assert.match(files[0], /^soul-quill-\d{4}-/);
-  assert.equal(fs.readFileSync(path.join(dir, files[0]), 'utf8'), 'old soul'); assert.equal(fs.statSync(path.join(dir, files[0])).mode & 0o777, 0o600);
+  assert.equal(fs.readFileSync(path.join(dir, files[0]), 'utf8'), 'old soul'); if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, files[0])).mode & 0o777, 0o600);
   assert.deepEqual(s.calls.find((c) => c.method === 'profiles.configure')!.params, { name: 'quill', soul: 'new soul' });
 });
 

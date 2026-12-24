@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { clear } from './clear.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-pwa-live-'));
 Object.assign(process.env, { HERMES_HOME: path.join(root, 'hermes'), HERMES_PWA_DATA: path.join(root, 'data'), HERMES_PWA_SOURCES: '0' });
@@ -11,7 +12,7 @@ console.error = () => {};
 const { build } = await import('../server/index.ts');
 const { ctx, app } = await build({ dbFile: ':memory:', connect: false });
 ctx.db.prepare('INSERT INTO devices(id,name,token_hash,created_at,last_seen_at,fresh_at) VALUES(?,?,?,?,?,?)').run('dev1', 'x', createHash('sha256').update('tok').digest('hex'), Date.now(), Date.now(), Date.now());
-after(() => { fs.rmSync(root, { recursive: true, force: true }); setTimeout(() => process.exit(), 200).unref(); });
+after(() => { clear(root); setTimeout(() => process.exit(), 200).unref(); });
 
 /** Reads frames until one satisfies `last`; `each` runs after every frame, while the rest is still being written. */
 async function stream(from: number | null, last: (d: any) => boolean, each = (_d: any) => {}) {
