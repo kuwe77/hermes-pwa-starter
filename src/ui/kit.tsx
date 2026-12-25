@@ -36,8 +36,8 @@ export const press = (run: () => void) => ({
     e.preventDefault(); run(); // no click follows, so it cannot land on what just opened
   },
 });
-export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) { return <button className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)} />; }
-export function Seg<T extends string>({ value, options, set, label }: { value: T; options: [T, string][]; set: (v: T) => void; label: string }) { return <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => set(v)}>{l}</button>)}</div>; }
+export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => void; label: string }) { return <button type="button" className="sw" role="switch" aria-checked={on} aria-label={label} onClick={() => set(!on)} />; }
+export function Seg<T extends string>({ value, options, set, label }: { value: T; options: [T, string][]; set: (v: T) => void; label: string }) { return <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => set(v)}>{l}</button>)}</div>; }
 export function Skeleton({ rows = 6, h = 60 }: { rows?: number; h?: number }) { return <div aria-hidden="true" style={{ display: 'grid', gap: 10 }}>{Array.from({ length: rows }, (_, i) => <div key={i} className="skel" style={{ height: h, opacity: 1 - i * 0.12 }} />)}</div>; }
 export function Empty({ title, children, mark, action }: { title: string; children?: ReactNode; mark?: boolean; action?: ReactNode }) { return <div className="empty">{mark && <Strokes size={44} />}<b>{title}</b>{children && <p>{children}</p>}{action}</div>; }
 export function Trouble({ error, retry }: { error: string; retry: () => void }) { return <Empty title="Could not load this" action={<button className="btn" onClick={retry}>Try again</button>}>{error}</Empty>; }

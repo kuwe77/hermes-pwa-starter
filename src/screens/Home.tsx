@@ -10,17 +10,23 @@ import { CardView } from '../ui/CardView.tsx';
 import { Mark } from '../ui/Mark.tsx';
 import { Empty, Sheet, Skeleton, useLoad } from '../ui/kit.tsx';
 import { Wave } from '../ui/Wave.tsx';
+import { holds } from '../../shared/pa.ts';
 import { DesignKey } from '../designs/index.tsx';
 
 export const asks = (c: Card) => c.source === 'question' || c.source === 'approval';
 export const topicTo = (id: string) => `/t/${encodeURIComponent(id)}`;
+/** Where a chat's place in a list leads. The PA's is its page, which also has the way to its chat. */
+export const rowTo = (t: Pick<Topic, 'id' | 'kind'>) => (t.kind === 'pa' ? '/pa' : topicTo(t.id));
+/** Whether a chat's place in a list is the page they are on. The PA's stands for its page and its chat. */
+export const isHere = (t: Pick<Topic, 'id' | 'kind'>, path: string) => path.startsWith(topicTo(t.id)) || (t.kind === 'pa' && path === '/pa');
 /** The chat "Hermes" means when none is named: your direct chat, or without Telegram the one you used last. */
-export const front = (topics: Topic[] | null) => topics?.find((t) => t.kind === 'dm') ?? topics?.[0] ?? null;
+export const front = (topics: Topic[] | null) => topics?.find((t) => t.kind === 'dm') ?? topics?.find((t) => t.kind !== 'pa') ?? null;
 /** What is going on in a topic, in one line. */
-export function useSays(t: Topic) { const step = useApp((s) => (t.turn === 'working' ? s.turns[t.id]?.steps.at(-1)?.label : undefined)); return t.turn === 'waiting' ? 'Waiting for your answer' : t.turn === 'working' ? step ?? 'Thinking' : t.turn === 'queued' ? 'Next in line' : t.last ? (t.last.role === 'you' ? `You: ${t.last.text}` : t.last.text) : 'Nothing here yet'; }
+export function useSays(t: Topic) { const step = useApp((s) => (t.turn === 'working' ? s.turns[t.id]?.steps.at(-1)?.label : undefined)); return t.turn === 'waiting' ? 'Waiting for your answer' : t.turn === 'working' ? step ?? 'Thinking' : t.turn === 'queued' ? 'Next in line' : t.last ? (t.last.role === 'you' ? `You: ${t.last.text}` : t.last.text) : t.kind === 'pa' ? 'Nothing to suggest yet' : 'Nothing here yet'; }
 export const Signs = ({ t }: { t: Topic }) => <>{t.lockedTo && <Lock size={14} className="muted" aria-label={`Locked to ${t.lockedTo}`} />}{t.notesOnly && <NotebookPen size={15} className="muted" aria-label="Notes only" />}{t.muted && <BellOff size={15} className="muted" aria-label="Muted" />}{t.pinned && <Pin size={15} className="muted" aria-label="Pinned" />}</>;
+export { holds };
 /** What is waiting on them: cards that hold Hermes up right now, and everything, most pressing first. */
-export function useAsks() { const open = useApp((s) => s.open); const all = [...(open ?? [])].sort((a, b) => Number(!!a.test) - Number(!!b.test) || Number(asks(b)) - Number(asks(a)) || b.createdAt - a.createdAt); return { ready: !!open, live: open?.find((c) => c.state === 'open' && asks(c)), all }; }
+export function useAsks() { const open = useApp((s) => s.open); const all = (open ?? []).filter(holds).sort((a, b) => Number(!!a.test) - Number(!!b.test) || Number(asks(b)) - Number(asks(a)) || b.createdAt - a.createdAt); return { ready: !!open, live: open?.find((c) => c.state === 'open' && asks(c)), all }; }
 /** The buttons at the top of the home page, the same in every design. */
 export function HomeKeys({ call = true }: { call?: boolean }) {
   return <><DesignKey /><button className="ib" aria-label="Search" onClick={() => (isWide() ? jump() : go('/search'))}><Search size={23} /></button><NewKey />{call && <CallKey />}</>;
@@ -34,10 +40,10 @@ export function NewChat({ onClose }: { onClose: () => void }) {
   return <Sheet title="New chat" onClose={onClose}><form style={{ display: 'grid', gap: 14 }} onSubmit={async (e) => { e.preventDefault(); const t = await attempt(api<Topic>('/api/topics', { json: { name } })); if (t) { onClose(); go(topicTo(t.id)); } }}><label className="f">What is it about?<input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Weekend plans" maxLength={60} /></label><p className="sm muted">This chat lives in this app only.</p><button className="btn" data-v="primary" disabled={!name.trim()}>Start</button></form></Sheet>;
 }
 function TopicRow({ t }: { t: Topic }) {
-  const pulse = useApp((s) => s.pulses[t.id] ?? 0); const path = usePath(); const to = topicTo(t.id); const text = useSays(t);
+  const pulse = useApp((s) => s.pulses[t.id] ?? 0); const path = usePath(); const to = rowTo(t); const text = useSays(t);
   // Quiet is the normal state, so an idle row draws nothing.
   const line = t.turn === 'working' || t.turn === 'queued' ? 'working' : t.turn === 'waiting' ? 'waiting' : 'idle';
-  return <a className="topic" data-stop="" data-unread={t.unread > 0 || undefined} aria-current={path.startsWith(to) ? 'page' : undefined} {...link(to)}><Mark id={t.id} name={t.name} /><span className="mid"><span className="ln"><span className="name clip">{t.name}</span><time>{t.last ? when(t.last.at) : ''}</time></span><span className="ln"><span className="text clip" style={t.turn === 'waiting' ? { color: 'var(--ask-ink)', fontWeight: 620 } : t.turn !== 'idle' ? { color: 'var(--accent-ink)', fontWeight: 580 } : undefined}>{text}</span><span className="side">{line !== 'idle' && <Wave state={line} pulse={pulse} />}<Signs t={t} />{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{t.unread > 99 ? '99+' : t.unread}</span>}</span></span></span></a>;
+  return <a className="topic" data-stop="" data-unread={t.unread > 0 || undefined} aria-current={isHere(t, path) ? 'page' : undefined} {...link(to)}><Mark id={t.id} name={t.name} /><span className="mid"><span className="ln"><span className="name clip">{t.name}</span><time>{t.last ? when(t.last.at) : ''}</time></span><span className="ln"><span className="text clip" style={t.turn === 'waiting' ? { color: 'var(--ask-ink)', fontWeight: 620 } : t.turn !== 'idle' ? { color: 'var(--accent-ink)', fontWeight: 580 } : undefined}>{text}</span><span className="side">{line !== 'idle' && <Wave state={line} pulse={pulse} />}<Signs t={t} />{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{t.unread > 99 ? '99+' : t.unread}</span>}</span></span></span></a>;
 }
 /** Chats made here that they put away. Nothing shows until there is one. */
 export function PutAway({ n }: { n: number }) {

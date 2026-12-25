@@ -9,7 +9,7 @@ import { Confirm, Sheet, useGrow, useNow, useTyped } from './kit.tsx';
 import { Markdown } from './Markdown.tsx';
 import { Media } from './Media.tsx';
 
-export const SRC: Record<Card['source'], string> = { question: 'Hermes asks', approval: 'Needs your OK', cron: 'Scheduled run', event: 'Update', custom: 'Needs you' };
+export const SRC: Record<Card['source'], string> = { question: 'Hermes asks', approval: 'Needs your OK', cron: 'Scheduled run', event: 'Update', pa: 'PA', custom: 'Needs you' };
 
 /** The card leaves the list once it is settled, so its outcome has to be said out loud. */
 export const outcome = (c: Card): { text: string; bad: boolean } | null => (c.state === 'unknown' ? { text: c.result || 'Not confirmed. Check before trying again.', bad: true } : c.state === 'done' ? { text: c.result || 'Done', bad: false } : c.result && (c.state === 'closed' || c.state === 'info' || c.state === 'late') ? { text: c.result, bad: false } : null);
@@ -35,7 +35,7 @@ export const CardView = memo(function CardView({ card, showTopic, skip, onReply 
   const [picking, setPicking] = useState<CardAction | null>(null); const [editing, setEditing] = useState(false);
   const act = (a: CardAction, input?: { text?: string }) => { if (a.pick) return setPicking(a); const run = () => void press(a.id, input); a.confirm ? setAsk({ text: a.confirm, yes: a.label, danger: a.style === 'danger', run }) : run(); };
   const shut = () => putAway(card);
-  const body = card.variants?.find((v) => v.id === variant) ?? card.variants?.[0]; const long = card.body.length > 620 && card.source !== 'approval'; // a command is always on show in full
+  const body = card.variants?.find((v) => v.id === variant) ?? card.variants?.[0]; const long = card.body.length > 620 && card.source !== 'approval' && card.source !== 'pa'; // a command, and what a yes would do, are always on show in full
   // Each draft shows only its own buttons; anything that is not tied to a draft always shows.
   const main = card.actions.find((a) => a.id === body?.actionId); const ids = card.variants?.map((v) => v.id) ?? [];
   const rest = card.actions.filter((a) => { const of = ids.find((v) => a.id.endsWith(`:${v}`)); return !card.variants?.some((v) => v.actionId === a.id) && (!of || of === body?.id); });
@@ -67,7 +67,7 @@ export const CardView = memo(function CardView({ card, showTopic, skip, onReply 
 });
 /** Their wording stays on this phone until the computer has it, so a lost connection or a slip of the thumb costs nothing. */
 function Rewrite({ card, send, save, onClose }: { card: Card; send: string; save: (text: string) => Promise<boolean>; onClose: () => void }) {
-  const [kept, keep] = useTyped(`edit:${card.id}`, ''); const now = card.edit!.text; const [from, setFrom] = useState(now); const text = kept || from; const [blank, setBlank] = useState(false);
-  const go = () => { const t = text.trim(); if (from !== now) { setFrom(now); return toast('Hermes changed the draft meanwhile. Look at it first, then save yours again.', true); } onClose(); if (t === now) return keep(''); void save(t).then((ok) => { if (ok) keep(''); }); };
+  const [kept, keep] = useTyped(`edit:${card.id}`, ''); const now = card.edit!.text; const id = card.edit!.actionId; const [from, setFrom] = useState(now); const [read, setRead] = useState(id); const text = kept || from; const [blank, setBlank] = useState(false);
+  const go = () => { const t = text.trim(); if (from !== now || read !== id) { setFrom(now); setRead(id); return toast('Hermes changed this meanwhile. Look at it first, then save yours again.', true); } onClose(); if (t === now) return keep(''); void save(t).then((ok) => { if (ok) keep(''); }); };
   return <Sheet title="Change the words" onClose={onClose}><form style={{ display: 'grid', gap: 14 }} onSubmit={(e) => { e.preventDefault(); go(); }}><label className="f">{card.variants?.[0]?.label ?? 'Draft'}<textarea className="field" rows={9} style={{ resize: 'vertical' }} maxLength={2700} value={blank ? '' : text} onChange={(e) => { setBlank(!e.target.value); keep(e.target.value); }} /></label><button className="btn" data-v="primary" disabled={blank || !text.trim()}>Save</button><p className="sm muted">Saving sends nothing. You press {send} after.</p></form></Sheet>;
 }

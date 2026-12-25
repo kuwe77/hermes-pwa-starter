@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent as Press, type ReactNode } from 'react';
-import { Bell, Bot, CalendarClock, ChartNoAxesColumn, Plug, Search, Settings2, Vault, type LucideIcon } from 'lucide-react';
+import { Bell, Bot, CalendarClock, ChartNoAxesColumn, Lightbulb, Plug, Search, Settings2, Vault, type LucideIcon } from 'lucide-react';
 import type { SearchHit } from '../../shared/types.ts';
 import { PLACES } from '../designs/nav.ts';
 import { api } from '../lib/api.ts';
@@ -14,7 +14,7 @@ import { useDialog } from './kit.tsx';
 const E = encodeURIComponent;
 export const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform ?? '');
 export const JUMP_KEY = MAC ? '⌘K' : 'Ctrl K';
-const PAGES: [string, string, LucideIcon][] = [...PLACES.slice(1, 4), ['/crons', 'Schedule', CalendarClock], ['/events', 'Alerts', Bell], ['/bots', 'Bots', Bot], ['/vault', 'Vault', Vault], ['/usage', 'Usage', ChartNoAxesColumn], ['/plugins', 'Plugins', Plug], ['/settings', 'Settings', Settings2]];
+const PAGES: [string, string, LucideIcon][] = [...PLACES.slice(1, 4), ['/crons', 'Schedule', CalendarClock], ['/events', 'Alerts', Bell], ['/pa', 'PA', Lightbulb], ['/bots', 'Bots', Bot], ['/vault', 'Vault', Vault], ['/usage', 'Usage', ChartNoAxesColumn], ['/plugins', 'Plugins', Plug], ['/settings', 'Settings', Settings2]];
 /** Every word typed is somewhere in it. */
 export const fits = (name: string, q: string) => { const n = name.toLowerCase(); return q.toLowerCase().split(/\s+/).every((w) => n.includes(w)); };
 /** One up or down in whatever list stands beside the page. */

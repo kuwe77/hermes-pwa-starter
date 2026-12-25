@@ -122,6 +122,12 @@ Do you want to add another phone, a tablet or a laptop? Put Tailscale on it with
 
 The settings are in `.hermes-pwa/config.json` in your home folder, and the log is in `.hermes-pwa/logs/app.log`.
 
+## Let it suggest things by itself
+
+In the app, open More, then **PA**. Choose what Hermes looks at, how often and between which hours, and press **Turn on**. It only suggests. You approve or reject each one, and nothing is sent before you say yes.
+
+If it says that the plugin is missing or too old, send this to your Hermes: "Run npm run plugin in the Hermes PWA folder."
+
 ## Ask for more
 
 Once it runs, your Hermes can change it for you. For example:

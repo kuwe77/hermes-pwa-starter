@@ -3,7 +3,8 @@
 It sends its owner the app's address, and a sign-in code when they need one, in their direct Telegram chat only: when they
 ask in their own words (a tool the assistant calls), or with /pwa and /pwa code, which work without the AI.
 It also tells the assistant what the app can draw (tables, Mermaid diagrams, small charts), and answers a health check.
-It reads no messages and changes nothing in Hermes. The one thing it writes is the code's fingerprint, in the app's own data folder.
+While its owner has the PA page on, it is the half of it that lives in Hermes (pa.py): it takes the suggestions, and keeps a PA look to reading.
+It changes nothing in Hermes. It writes only in the app's own data folder: a code's fingerprint, and the PA's suggestions.
 """
 from __future__ import annotations
 
@@ -18,8 +19,10 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from . import pa as assistant
+
 NAME = "hermes-pwa"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 # One constant string: Hermes stores it with the message, so an unchanged line never breaks the prompt cache.
 RENDER_NOTE = (
@@ -191,5 +194,6 @@ def register(ctx):
     except TypeError:  # as above
         ctx.register_tool(**kit)
     ctx.register_rpc("health", health)
+    assistant.register(ctx, data)
     if ctx.get_config("render_note", default=True) is not False:
         ctx.register_hook("pre_llm_call", render_note)

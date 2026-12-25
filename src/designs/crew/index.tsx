@@ -5,10 +5,10 @@ import { ArrowUp, ChevronRight, Files as FilesIcon, Hand, Menu, Phone, Sun, User
 import type { Bot, Card, Cron, Topic } from '../../../shared/types.ts';
 import { api } from '../../lib/api.ts';
 import { register } from '../../lib/design.ts';
-import { go, link, useCardParam } from '../../lib/router.ts';
+import { go, link, useCardParam, usePath } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, took, when } from '../../lib/time.ts';
-import { asks, FirstChat, front, HomeKeys, NewChat, PutAway, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
+import { asks, FirstChat, front, HomeKeys, isHere, NewChat, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
 import { useToday } from '../../screens/Today.tsx';
@@ -56,7 +56,7 @@ function TellHermes() {
 /** One topic as a tile. Its colour is its state: green is working, yellow is waiting on them. */
 function Room({ t }: { t: Topic }) {
   const says = useSays(t); const I = symbol(t.name); const who = t.lockedTo;
-  return <a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(topicTo(t.id))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a>;
+  return <a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(rowTo(t))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a>;
 }
 function Floor() {
   const topics = useApp((s) => s.topics)?.filter((t) => t.kind !== 'dm');
@@ -72,7 +72,7 @@ function CrewFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Fra
     <main>{!wide && banner}{page ?? (chat ? <div className="withbench">{chat}{wide && <Bench key={topic} id={topic!} />}</div> : wide ? <section className="screen"><div /><div className="scroll"><div className="pad"><TellHermes /><Floor /></div></div></section> : <section className="screen chome"><header className="bar" data-root=""><h1>Hermes</h1><HomeKeys call={false} /></header><div className="scroll"><Stage size={118} /><Shelf /><div className="sheetlet"><TellHermes /><Floor /></div></div></section>)}</main>
     {!wide && <nav className="cdock" aria-label="Main">{NAV.slice(0, 2).map((x) => tab(...x))}<button className="ring" aria-label="Call Hermes" onClick={() => go('/call/dm')}><Phone size={26} /></button>{NAV.slice(2).map((x) => tab(...x))}</nav>}</div>;
 }
-const RoomList = ({ topic }: { topic: string | null }) => { const topics = useApp((s) => s.topics); return <nav className="roomlist" aria-label="Topics">{topics?.map((t) => { const I = symbol(t.name); return <a key={t.id} aria-current={t.id === topic ? 'page' : undefined} data-turn={t.turn} {...link(topicTo(t.id))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
+const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const topics = useApp((s) => s.topics); return <nav className="roomlist" aria-label="Topics">{topics?.map((t) => { const I = symbol(t.name); return <a key={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
 /** On a wide screen the bot stands beside its chat, with what it does here on a schedule. */
 function Bench({ id }: { id: string }) {
   const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => s.turns[id]?.state ?? 'idle'); const since = useApp((s) => s.turns[id]?.startedAt); const step = useApp((s) => s.turns[id]?.steps.at(-1)?.label); const now = useNow(1000, turn !== 'idle'); const { data: bots } = useBots(); const { data: crons } = useLoad(() => api<Cron[]>('/api/crons'), [useApp((s) => s.cronTick)]); const who = whoIn(t); const b = bots?.find((x) => (who === MAIN ? x.isMain : x.id === who)); const jobs = crons?.filter((c) => c.enabled && c.topicId === id).sort((a, z) => (a.nextAt ?? 9e15) - (z.nextAt ?? 9e15)).slice(0, 6) ?? [];

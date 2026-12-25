@@ -5,6 +5,7 @@ import { HERMES_HOME } from '../config.ts';
 import type { Card } from '../../shared/types.ts';
 import type { Ctx, Env } from '../ctx.ts';
 import { crons } from './crons.ts';
+import { pa } from './pa.ts';
 import { createKit, createMerge, DAY, HISTORY, type Kit, type Source } from './hub.ts';
 import { preview } from '../hermes/clean.ts';
 
@@ -19,7 +20,7 @@ export function createSources(ctx: Ctx, kit: Kit) {
   const mark = Number((db.prepare("SELECT value FROM kv WHERE key='sources.since'").get() as { value: string }).value);
   const merge = createMerge(ctx);
   /** Add your own here: a file beside crons.ts that turns something on this computer into cards, with buttons if it has a `press`. */
-  const all: Source[] = [crons(kit)];
+  const all: Source[] = [crons(kit), pa(kit)];
   const state = new Map(all.map((s) => [s.id, { ok: true, note: 'Not read yet', last: null as number | null, busy: false, again: false }]));
   const watchers: fs.FSWatcher[] = [];
   const timers = new Map<string, NodeJS.Timeout>();

@@ -5,11 +5,12 @@ import { useApp } from '../lib/store.ts';
 import { clock, took, when } from '../lib/time.ts';
 import { Skeleton, Trouble, useLoad, useNow } from '../ui/kit.tsx';
 import { EventRow } from './Events.tsx';
+import { holds } from './Home.tsx';
 import { DayLine, type DayRun } from '../ui/DayLine.tsx';
 export interface Day { day: DayRun[]; dayStart: number; greeting: string; runs: { ok: number; failed: number; silent: number; total: number }; failed: CronRun[]; next: { cronId: string; name: string; at: number }[]; events: HookEvent[]; working: { topicId: string; name: string; since: number }[] }
 /** Everything a Today page shows, however it is laid out. */
 export function useToday() {
-  const tick = useApp((s) => s.cronTick); const n = useApp((s) => s.open?.length ?? 0); const news = useApp((s) => s.events[0]?.id); const synced = useApp((s) => s.synced); const { data, error, reload } = useLoad(() => api<Day>('/api/today'), [tick, n, news, synced], 'today'); const now = useNow(1000, !!data?.working.length);
+  const tick = useApp((s) => s.cronTick); const n = useApp((s) => s.open?.filter(holds).length ?? 0); const news = useApp((s) => s.events[0]?.id); const synced = useApp((s) => s.synced); const { data, error, reload } = useLoad(() => api<Day>('/api/today'), [tick, n, news, synced], 'today'); const now = useNow(1000, !!data?.working.length);
   const line = !data ? ' ' : [n ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you` : 'Nothing needs you', data.working.length ? `Hermes is busy in ${data.working.length} ${data.working.length === 1 ? 'topic' : 'topics'}` : ''].filter(Boolean).join('. ') + '.';
   return { data, error, reload, n, line, now };
 }

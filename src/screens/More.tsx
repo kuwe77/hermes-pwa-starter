@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Bell, Bot as BotIcon, CalendarClock, ChartNoAxesColumn, ChevronRight, Copy, KeyRound, Search as SearchIcon, Settings2, Smartphone, SwatchBook, Trash2, Vault, type LucideIcon } from 'lucide-react';
+import { Bell, Bot as BotIcon, CalendarClock, ChartNoAxesColumn, ChevronRight, Copy, KeyRound, Lightbulb, Search as SearchIcon, Settings2, Smartphone, SwatchBook, Trash2, Vault, type LucideIcon } from 'lucide-react';
 import { startRegistration } from '@simplewebauthn/browser';
 import type { Cron, Device, SearchHit, Settings as S } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -17,7 +17,7 @@ export type Place = [icon: LucideIcon, name: string, hint: string, to: string, b
 /** Everything that has no tab of its own. */
 export function usePlaces(): Place[] {
   const { data: c } = useLoad(() => api<Cron[]>('/api/crons'), []); const bad = c?.filter((x) => x.enabled && x.lastStatus === 'error').length ?? 0;
-  return [[CalendarClock, 'Schedule', bad ? `${bad} failing` : c ? `${c.filter((x) => x.enabled).length} jobs on` : '', '/crons', bad > 0], [Bell, 'Alerts', 'From your own scripts', '/events'], [BotIcon, 'Bots', 'Hermes and the team', '/bots'], [Vault, 'Vault', 'Logins Hermes can sign in with', '/vault'], [ChartNoAxesColumn, 'Usage', 'Tokens by bot, topic and model', '/usage'], [SearchIcon, 'Search', 'Every topic, all the way back', '/search'], [Settings2, 'Settings', 'Notifications, voice, devices', '/settings']];
+  return [[CalendarClock, 'Schedule', bad ? `${bad} failing` : c ? `${c.filter((x) => x.enabled).length} jobs on` : '', '/crons', bad > 0], [Bell, 'Alerts', 'From your own scripts', '/events'], [Lightbulb, 'PA', 'Suggests what is worth doing', '/pa'], [BotIcon, 'Bots', 'Hermes and the team', '/bots'], [Vault, 'Vault', 'Logins Hermes can sign in with', '/vault'], [ChartNoAxesColumn, 'Usage', 'Tokens by bot, topic and model', '/usage'], [SearchIcon, 'Search', 'Every topic, all the way back', '/search'], [Settings2, 'Settings', 'Notifications, voice, devices', '/settings']];
 }
 export function TheMac() {
   const { data: sys, error, reload } = useLoad(() => api<any>('/api/system'), []);

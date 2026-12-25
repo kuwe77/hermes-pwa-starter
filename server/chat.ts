@@ -9,8 +9,9 @@ import type { Ctx, Env, TopicsApi } from './ctx.ts';
 import { HttpError } from './cards.ts';
 import { pointer, toRe, type Re } from '../shared/reply.ts';
 import { yamlText } from './extras.ts';
+import { paStore } from './pa.ts';
 import { countSince, laneSessions, lastRow, page, planFrom, planNow, routes, search, sessionInfo, topicOfKey, type Row } from './hermes/history.ts';
-import { cleanAssistant, preview } from './hermes/clean.ts';
+import { cleanAssistant, preview, typed } from './hermes/clean.ts';
 import type { GwEvent } from './hermes/link.ts';
 import { RpcError } from './hermes/link.ts';
 import { toolLabel } from './hermes/tools.ts';
@@ -124,7 +125,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     const names = roster();
     const prefs = new Map((db.prepare('SELECT * FROM topic_prefs').all() as any[]).map((p) => [p.topic_id, p]));
     const appNames = new Map((db.prepare('SELECT session_id,name FROM app_topics').all() as any[]).map((p) => [`app:${p.session_id}`, p.name]));
-    const open = ctx.cards.open();
+    const open = ctx.cards.open(); const paId = paStore(db).get().topic;
     return list.map((l) => {
       const thread = l.topicId.startsWith('t:') ? l.topicId.slice(2) : null;
       const base = thread ? names.get(thread) ?? { name: `Topic ${thread}`, color: PALETTE[Number(thread) % 8] } : l.topicId === 'dm' ? { name: ASSISTANT, color: '#0f766e' } : { name: appNames.get(l.topicId) ?? 'New chat', color: PALETTE[l.sessionId.charCodeAt(8) % 8] };
@@ -132,7 +133,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
       let c = lastCache.get(l.topicId);
       if (!c || c.sid !== l.sessionId) { c = { sid: l.sessionId, ...newest(l.topicId, l.sessionId, Math.max(p?.read_at ?? 0, unreadFrom)) }; lastCache.set(l.topicId, c); }
       const t = turnOf(l.topicId);
-      return { id: l.topicId, kind: thread ? 'topic' : l.topicId === 'dm' ? 'dm' : 'app', threadId: thread, name: p?.name || base.name, color: p?.color || base.color, sessionId: l.sessionId || null, lockedTo: thread ? TOPIC_BOTS[thread] ?? null : null, model: l.model, turn: t.state, turnStartedAt: t.startedAt, plan: t.state === 'idle' ? null : t.plan, unread: c.unread, openCards: open.filter((x) => x.topicId === l.topicId).length, last: c.last, file: latestFile(l.topicId), pinned: !!p?.pinned, muted: !!p?.muted, notesOnly: !!p?.notes_only } satisfies Topic;
+      return { id: l.topicId, kind: thread ? 'topic' : l.topicId === 'dm' ? 'dm' : l.topicId === paId ? 'pa' : 'app', threadId: thread, name: p?.name || base.name, color: p?.color || base.color, sessionId: l.sessionId || null, lockedTo: thread ? TOPIC_BOTS[thread] ?? null : null, model: l.model, turn: t.state, turnStartedAt: t.startedAt, plan: t.state === 'idle' ? null : t.plan, unread: c.unread, openCards: open.filter((x) => x.topicId === l.topicId).length, last: c.last, file: latestFile(l.topicId), pinned: !!p?.pinned, muted: !!p?.muted, notesOnly: !!p?.notes_only } satisfies Topic;
     }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.last?.at ?? 0) - (a.last?.at ?? 0));
   }
   function rebuild() {
@@ -345,9 +346,9 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     // Sent from here and not in Hermes' history yet. Only the newest page can tell; one that failed stays until they deal with it.
     const now = Date.now(); const left = rows.filter((r) => r.role === 'user').reverse();
     for (const s of db.prepare("SELECT * FROM sent WHERE topic_id=? AND at<? AND at>=? AND state<>'scheduled' AND (state='failed' OR at>=?) ORDER BY at DESC").all(topicId, before, since, before > now ? now - LINGER : now + LINGER) as any[]) {
-      const words = norm(s.text).slice(0, 400); const i = left.findIndex((r) => r.at >= s.at - 5000 && r.at - s.at < LINGER && (words ? norm(r.clean.text).startsWith(words) : /^(Have a look at this\.|$)/.test(norm(r.clean.text))));
+      const words = norm(typed(s.text)).slice(0, 400); const i = left.findIndex((r) => r.at >= s.at - 5000 && r.at - s.at < LINGER && (words ? norm(r.clean.text).startsWith(words) : /^(Have a look at this\.|$)/.test(norm(r.clean.text))));
       if (i >= 0) { left.splice(i, 1); continue; }
-      items.push({ type: 'message', at: s.at, message: { id: `s:${s.client_id}`, clientId: s.client_id, topicId, role: 'you', text: s.text, ...kept(s.re), at: s.at, media: mine(s.files), via: s.via, delivery: s.state } });
+      items.push({ type: 'message', at: s.at, message: { id: `s:${s.client_id}`, clientId: s.client_id, topicId, role: 'you', text: typed(s.text), ...kept(s.re), at: s.at, media: mine(s.files), via: s.via, delivery: s.state } });
     }
     items.sort((a, b) => a.at - b.at);
     return { items, before: rows.length >= limit || floor > from ? floor || null : null };
@@ -363,7 +364,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
   /** They were not looking when this one failed, so say it once. */
   function unsent(clientId: string) {
     const s = db.prepare("SELECT topic_id, text FROM sent WHERE client_id=? AND state='failed'").get(clientId) as { topic_id: string; text: string } | undefined;
-    if (s) void ctx.push.notify({ title: `${api.get(s.topic_id)?.name ?? 'Hermes'}: your message did not go out`, body: preview(s.text, 160) || 'Open to try again', privateBody: 'Open to try again', url: `/t/${encodeURIComponent(s.topic_id)}`, tag: `unsent:${clientId}` });
+    if (s) void ctx.push.notify({ title: `${api.get(s.topic_id)?.name ?? 'Hermes'}: your message did not go out`, body: preview(typed(s.text), 160) || 'Open to try again', privateBody: 'Open to try again', url: `/t/${encodeURIComponent(s.topic_id)}`, tag: `unsent:${clientId}` });
   }
   /** Hermes can let go of our seat in a chat without a word. Sitting down again is safe, so one such no is not the end of it. */
   async function seated<T>(lane: Lane, act: () => Promise<T>): Promise<T> {
@@ -394,7 +395,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
       const t = turnOf(lane.topicId);
       if (t.state === 'idle') { Object.assign(t, blank(), { state: 'queued', startedAt: Date.now() }); emitTurn(lane.topicId); }
     } catch (e) { fail(e as Error); if (e instanceof RpcError) console.error('[chat] send', s.topic_id, e.reason, JSON.stringify(e.data ?? null).slice(0, 300)); // Only a plain no, or never having been connected, means that Hermes does not have it.
-      const sure = e instanceof RpcError || /not reachable/.test((e as Error).message); throw e instanceof HttpError ? e : new HttpError(502, e instanceof RpcError ? refusal(e) : (e as Error).message, sure ? 'send_failed' : 'send_unsure'); }
+      const sure = e instanceof RpcError || /not reachable/.test((e as Error).message); throw e instanceof HttpError ? e : new HttpError(502, e instanceof RpcError ? refusal(e) : (e as Error).message, e instanceof RpcError && e.reason === 'not_found' ? 'no_chat' : sure ? 'send_failed' : 'send_unsure'); }
   }
 
   const api: TopicsApi & { start(): void } = {
@@ -409,6 +410,19 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
       return /^\d+$/.test(t) ? `t:${t}` : null;
     },
     touch,
+    async create(name) {
+      // Not with the name: Hermes would open whichever chat already has it, instead of a new one.
+      const r = await gw.rpc('session.create', {});
+      db.prepare('INSERT INTO app_topics VALUES(?,?,?,0)').run(r.session_id, name, Date.now());
+      // It exists from here on. A seat that is refused now is asked for again with the first message.
+      syncLanes(); await subscribe(lanes.get(`app:${r.session_id}`)!).catch(() => {}); rebuild();
+      return api.get(`app:${r.session_id}`)!;
+    },
+    putAway(id, away) {
+      const sid = id.slice(4); if (!id.startsWith('app:') || !db.prepare('UPDATE app_topics SET archived=? WHERE session_id=?').run(away ? 1 : 0, sid).changes) return false;
+      if (away) { bySid.delete(sid); lanes.delete(id); live.delete(id); } else { syncLanes(); checkRoutes(); }
+      rebuild(); return true;
+    },
     async send(topicId, input) {
       const lane = lanes.get(topicId);
       if (!lane) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
@@ -467,19 +481,14 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
   app.get('/api/topics', (c) => c.json(c.req.query('archived') === '1' ? describe((db.prepare('SELECT session_id s FROM app_topics WHERE archived=1').all() as { s: string }[]).map((r) => ({ topicId: `app:${r.s}`, sessionId: r.s, model: null }))) : cached));
   app.post('/api/topics', async (c) => {
     const b = await body(c); const name = String(b.name ?? '').trim().slice(0, 60) || 'New chat';
-    // Not with the name: Hermes would open whichever chat already has it, instead of a new one.
-    const r = await gw.rpc('session.create', {});
-    db.prepare('INSERT INTO app_topics VALUES(?,?,?,0)').run(r.session_id, name, Date.now());
-    syncLanes(); await subscribe(lanes.get(`app:${r.session_id}`)!); rebuild();
-    return c.json(api.get(`app:${r.session_id}`));
+    return c.json(await api.create(name));
   });
   app.patch('/api/topics/:id', async (c) => {
     const id = tid(c); const b = await body(c);
     db.prepare('INSERT OR IGNORE INTO topic_prefs(topic_id) VALUES(?)').run(id);
     for (const [k, col] of [['pinned', 'pinned'], ['muted', 'muted'], ['notesOnly', 'notes_only']] as const) if (typeof b[k] === 'boolean') db.prepare(`UPDATE topic_prefs SET ${col}=? WHERE topic_id=?`).run(b[k] ? 1 : 0, id);
     for (const k of ['name', 'color'] as const) if (typeof b[k] === 'string') db.prepare(`UPDATE topic_prefs SET ${k}=? WHERE topic_id=?`).run(b[k].slice(0, 60) || null, id);
-    if (b.archived === true && id.startsWith('app:')) { db.prepare('UPDATE app_topics SET archived=1 WHERE session_id=?').run(id.slice(4)); bySid.delete(id.slice(4)); lanes.delete(id); live.delete(id); }
-    if (b.archived === false && id.startsWith('app:')) { db.prepare('UPDATE app_topics SET archived=0 WHERE session_id=?').run(id.slice(4)); syncLanes(); checkRoutes(); }
+    if (typeof b.archived === 'boolean') api.putAway(id, b.archived);
     rebuild(); return c.json(api.get(id));
   });
   app.post('/api/topics/:id/read', (c) => { db.prepare('INSERT INTO topic_prefs(topic_id,read_at) VALUES(?,?) ON CONFLICT(topic_id) DO UPDATE SET read_at=excluded.read_at').run(tid(c), Date.now()); touch(tid(c)); return c.json({ ok: true }); });

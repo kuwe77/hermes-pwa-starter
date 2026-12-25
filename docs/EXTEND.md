@@ -92,6 +92,15 @@ What else a card can hold is in `Card` in `shared/types.ts`:
 
 If a card shows text that someone else wrote, pass it through `exact()` from `server/sources/text.ts`. Then it cannot hide words or add links.
 
+## What the PA looks at
+
+The choices on the PA page are the list `WATCH` in `shared/pa.ts`. The plugin has what each one means for Hermes, in `WATCH` in `plugin/hermes-pwa/pa.py`. Add your own in both, under the same `id`, then run `npm run plugin` and `npm run app:install`.
+
+- `plugin/hermes-pwa/readonly.py` decides what a look may use. On the command line only the programs, subcommands and options in its lists `READS` and `OPTIONS` can be used, so a new one has to be added there. Add only what reads, and never turn a list into one of what is forbidden. `tests/pa.test.ts` holds what must stay blocked.
+- The words of the scheduled job are `PROMPT` in `server/pa.ts`. Keep anything personal out of them. What is personal belongs in the box "Anything else it should know?" on the page.
+- The lock works where Hermes runs its own tools. With the model setting `openai_runtime: codex_app_server`, Codex runs its own instead, and the PA cannot work.
+- How often it looks is an ordinary schedule in Hermes. If you change it there, the page shows it.
+
 ## A design of your own
 
 A design is a folder in `src/designs/` with its own frame, colours and, if you want, its own pages. Add it to `DESIGNS` in `src/designs/index.tsx`. The shared screens keep working without any change.

@@ -64,6 +64,19 @@ Questions work the same way. Pick one of the answers Hermes offers, or type your
 - **Usage.** Tokens by day, topic, bot and model.
 - **Bots.** See, change, pause or add the bots in your Hermes.
 
+### A PA that suggests, and waits for your yes
+
+<p align="center">
+  <img src="docs/images/pa.webp" width="31%" alt="A suggestion with a reply already written, and the buttons Send it, Edit and Not useful">
+  <img src="docs/images/pa-when.webp" width="31%" alt="Choosing how often the PA looks: every 3 hours, from 8 am until 9 pm, on chosen days">
+</p>
+
+It is off until you turn it on under More, **PA**. You choose what Hermes looks at (email, calendar, tasks, chats, code projects, websites), how often, between which hours and on which days. When something is worth your time, a card says what it saw and what it would do, with the reply already written if one is needed. You approve it, change the words, or say no. "Never about this again" is remembered.
+
+- A look is told only to read, and the plugin blocks tools and commands it does not know as reading. That is a second lock, not a guarantee: do not connect accounts to Hermes that you would not trust it with.
+- Each look uses your AI plan, like a long message does. The page says how many looks a day your choice makes.
+- It needs the plugin (`npm run plugin`), and it can only see what your Hermes is already connected to. What it could not see is on the page, with a button to have Hermes help you connect it.
+
 Also in the app: alerts from your own scripts, plugins and the marketplace, Hermes' vault, search through every chat, and Face ID or a passkey to sign back in.
 
 It works on a computer as well, with the chats beside the conversation:
@@ -264,7 +277,7 @@ If the app has its own Tailscale on Linux, this updates it:
 npm run tailscale
 ```
 
-If you added the plugin, also:
+If you added the plugin, also run this. The PA needs plugin version 1.3 or newer:
 
 ```bash
 npm run plugin

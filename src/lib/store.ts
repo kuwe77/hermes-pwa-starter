@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Card, HookEvent, LinkState, LiveEvent, LiveTurn, Me, Message, TimelineItem, TimelinePage, Topic } from '../../shared/types.ts';
+import { holds } from '../../shared/pa.ts';
 import { api } from './api.ts';
 import { forgetQuotes } from './draft.ts';
 import { clearAlerts } from './push.ts';
@@ -141,9 +142,11 @@ async function recount(n: number) {
   counting = true; const open = await api<Card[]>('/api/cards/open').catch(() => null); counting = false;
   if (open) { set((s) => ({ open: [...open, ...(s.open ?? []).filter((c) => !openNow(c) && !open.some((x) => x.id === c.id))].sort((a, b) => b.createdAt - a.createdAt) })); badge(); }
 }
+/** For a page that needs what is waiting when the first try at it failed. Throws, so the page can say so. */
+export async function askOpen() { const open = await api<Card[]>('/api/cards/open'); set({ open }); badge(); }
 let tidy: ReturnType<typeof setTimeout> | undefined;
 export function badge() {
-  const n = get().open?.filter((c) => openNow(c)).length ?? 0; const nav = navigator as any; try { n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.(); } catch {}
+  const n = get().open?.filter((c) => openNow(c) && holds(c)).length ?? 0; const nav = navigator as any; try { n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.(); } catch {}
   // iOS leaves the alert of an answered card on the lock screen. A moment's wait lets a burst of cards land first.
   clearTimeout(tidy); if (get().open) tidy = setTimeout(() => void clearAlerts(get().open!.filter(openNow).map((c) => c.id)), 1000);
 }

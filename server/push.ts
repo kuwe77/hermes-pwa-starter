@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { generateVAPIDKeys, getVapidHeaders, sendNotification } from 'web-push';
 import type { Card, CardSource, Topic } from '../shared/types.ts';
+import { holds } from '../shared/pa.ts';
 import type { Bus, CardsApi, Ctx, Env, PushApi } from './ctx.ts';
 import { body } from './body.ts';
 import { HttpError, isOpen } from './cards.ts';
@@ -20,7 +21,7 @@ const URGENT = new Set<CardSource>(['question', 'approval']);
 const isReminder = (c: Card) => c.id.startsWith('r:');
 /** What the lock screen says when message text is hidden. */
 const KIND: Record<CardSource, string> = {
-  question: 'Hermes has a question', approval: 'Hermes needs your OK', cron: 'A scheduled job needs you', event: 'Something needs you', custom: 'Something needs you',
+  question: 'Hermes has a question', approval: 'Hermes needs your OK', cron: 'A scheduled job needs you', event: 'Something needs you', pa: 'Your PA has a suggestion', custom: 'Something needs you',
 };
 
 export interface Subscription { endpoint: string; keys: { p256dh: string; auth: string } }
@@ -89,7 +90,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
   const topicName = (id: string | null) => (id && (prefs(id)?.name || names.get(id))) || 'Hermes';
   const topicOf = (url: string) => { const m = /^\/t\/([^/?#]+)/.exec(url); try { return m ? decodeURIComponent(m[1]) : null; } catch { return null; } };
   const muted = (id: string | null) => !!id && !!prefs(id)?.muted;
-  const badge = () => cards?.open().length ?? 0;
+  const badge = () => cards?.open().filter(holds).length ?? 0;
   const unique = (list: string[]) => [...new Set(list)];
 
   function quiet(): boolean {
@@ -172,7 +173,9 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
     return (sent <= rungs.length ? rungs[sent - 1] - (rungs[sent - 2] ?? 0) : rungs[rungs.length - 1]) * MIN;
   }
   const snoozed = (c: Card) => !!c.snoozedUntil && c.snoozedUntil > now() && isOpen({ ...c, snoozedUntil: null });
-  const cardUrl = (c: Card) => `${c.topicId ? `/t/${encodeURIComponent(c.topicId)}` : '/inbox'}?card=${encodeURIComponent(c.id)}`;
+  /** A suggestion holds nothing up, so it is said once. */
+  const nextGap = (c: Card, sent: number) => (c.source === 'pa' ? null : gapAfter(sent));
+  const cardUrl = (c: Card) => `${c.source === 'pa' ? '/pa' : c.topicId ? `/t/${encodeURIComponent(c.topicId)}` : '/inbox'}?card=${encodeURIComponent(c.id)}`;
 
   let gathering = false;
   /** Snoozes already announced as over. Mute and quiet hours hold back the alert, not the card on screen. */
@@ -188,7 +191,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
     const known = q.alert.get(card.id) as { count: number } | undefined;
     if (known) {
       // Back again after a failed press or a hand-lifted snooze: someone was just looking at it, so start with the first repeat.
-      const gap = gapAfter(1);
+      const gap = nextGap(card, 1);
       q.put.run(card.id, 1, gap && now() + gap, null);
       return;
     }
@@ -227,7 +230,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
     // Repeats due in a moment join an alert that is going out anyway; they do not cause one.
     if (ready.length && !early) {
       let gap = 15 * MIN;
-      for (const { card, count } of ready) { const g = gapAfter(count + 1); q.put.run(card.id, count + 1, g && t + g, t); gap = Math.max(gap, g ?? 12 * HOUR); }
+      for (const { card, count } of ready) { const g = nextGap(card, count + 1); q.put.run(card.id, count + 1, g && t + g, t); gap = Math.max(gap, g ?? 12 * HOUR); }
       const ids = ready.map((r) => r.card.id);
       // The next repeat replaces an undelivered one, so nothing needs to outlive it, except overnight.
       jobs.push(deliver({ ...cardWords(ready), urgent: true, ttl: still ? 12 * HOUR : gap, still: () => ids.some((id) => { const c = cards!.get(id); return !!c && isOpen(c, now()); }) }));
@@ -237,7 +240,8 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
 
   function cardWords(ready: { card: Card; count: number }[]): Pick<Alert, 'title' | 'body' | 'url' | 'tag'> {
     const { previews } = settings.get();
-    if (ready.length > 1) return { title: `${ready.length} things need you`, body: (previews ? ready.map((r) => r.card.title) : unique(ready.map((r) => topicName(r.card.topicId)))).slice(0, 4).join(', '), url: '/inbox', tag: 'cards' };
+    const asks = ready.filter((r) => holds(r.card)).length; const tips = ready.length - asks; const some = `${tips} ${tips === 1 ? 'suggestion' : 'suggestions'} from your PA`;
+    if (ready.length > 1) return { title: !asks ? some : tips ? `${asks} ${asks === 1 ? 'thing needs' : 'things need'} you, and ${some}` : `${asks} things need you`, body: (previews ? ready.map((r) => r.card.title) : unique(ready.map((r) => topicName(r.card.topicId)))).slice(0, 4).join(', '), url: asks ? '/inbox' : '/pa', tag: 'cards' };
     const { card, count } = ready[0];
     const again = count ? 'Still waiting: ' : '';
     return { title: topicName(card.topicId), body: again + (previews ? [card.title, preview(plainMd(card.body), 260)].filter(Boolean).join('. ') : isReminder(card) ? 'A reminder you set' : KIND[card.source] ?? 'Something needs you'), url: cardUrl(card), tag: `card:${card.id}` };

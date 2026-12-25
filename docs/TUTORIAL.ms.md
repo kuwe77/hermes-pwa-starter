@@ -122,6 +122,12 @@ Nak tambah phone lain, tablet atau laptop? Pasang Tailscale dekat situ guna akau
 
 Tetapan ada di `.hermes-pwa/config.json` dalam home folder kau, dan log ada di `.hermes-pwa/logs/app.log`.
 
+## Biar dia cadangkan sendiri
+
+Dalam app, buka More, lepas tu **PA**. Pilih apa yang Hermes tengok, berapa kerap dan dari pukul berapa sampai pukul berapa, kemudian tekan **Turn on**. Dia cuma mencadangkan. Kau yang luluskan atau tolak setiap satu, dan tak ada apa-apa dihantar sebelum kau setuju.
+
+Kalau dia cakap plugin tak ada atau dah lama, hantar ni kepada Hermes kau: "Run npm run plugin in the Hermes PWA folder."
+
 ## Nak tambah lagi
 
 Bila dah jalan, Hermes kau boleh ubah app ni untuk kau. Contohnya:

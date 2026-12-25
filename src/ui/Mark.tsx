@@ -4,7 +4,7 @@ import { AudioLines, Bot, CodeXml, FileText, Globe, GraduationCap, HeartPulse, L
 
 /** The first word that fits picks the symbol, so a topic they rename keeps making sense. */
 const FITS: [RegExp, LucideIcon][] = [
-  [/invoice|resit|receipt|bill/, ReceiptText], [/pay|money|duit|bayar/, Wallet], [/quot|proposal/, FileText], [/auto comment|reply|balas/, MessageSquareReply], [/comment/, MessagesSquare],
+  [/^pa$/, Lightbulb],   [/invoice|resit|receipt|bill/, ReceiptText], [/pay|money|duit|bayar/, Wallet], [/quot|proposal/, FileText], [/auto comment|reply|balas/, MessageSquareReply], [/comment/, MessagesSquare],
   [/lead|prospect|crm/, UserPlus], [/\bads?\b|campaign|marketing/, Megaphone], [/idea/, Lightbulb], [/meeting|transcri|voice/, AudioLines], [/content|post|studio/, Layers], [/claude|codex|terminal/, SquareTerminal],
   [/legal|law/, Scale], [/academy|class|course|kelas/, GraduationCap], [/portfolio|website/, Globe], [/language|translat/, Languages], [/habit|health|sihat/, HeartPulse], [/\bdev|code/, CodeXml],
 ];

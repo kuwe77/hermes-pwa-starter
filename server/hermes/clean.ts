@@ -11,6 +11,11 @@ const NOISE_START = /^\[(?:SKILL|CONTEXT COMPACTION|IMPORTANT|INTERNAL NOTIFICAT
 /** How the note of this app's own plugin starts (plugin/hermes-pwa). Everything after it was written by the plugin, not by a person. */
 const TOLD = /^\[The owner may read this in the Hermes app/m;
 
+/** Starts what the PA page adds under an order (server/sources/pa.ts). They tapped the order; this part is for Hermes. */
+export const PA_NOTE = '\n\n[From the PA page: ';
+/** The words without that part. */
+export const typed = (t: string) => { const i = t.lastIndexOf(PA_NOTE); return i > 0 && t.trimEnd().endsWith(']') ? t.slice(0, i) : t; };
+
 /** In a Telegram group Hermes puts the sender's name in front of every message. */
 const TAG = OWNER ? `[${OWNER}] ` : null; const TAGS = OWNER ? new RegExp(`^\\s*\\[${OWNER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]\\s?`, 'gm') : /(?!)/g;
 
@@ -49,6 +54,7 @@ export function cleanUser(raw: string): Clean {
   t = t.trimStart(); const pointed = readPointer(t); const quote = pointed?.re ?? null; if (pointed) t = pointed.rest;
   // With a picture, Hermes stores what its plugins told Hermes for this turn as if it had been typed.
   const told = t.search(TOLD); if (told >= 0) t = t.slice(0, told);
+  t = typed(t);
   t = t.replace(TAGS, '').replace(/^\[screenshot\]\s*$/gim, '').replace(/\n?\[System: [\s\S]*?\](?=\n|$)/g, '').replace(/\n{3,}/g, '\n\n').trim();
   // The same picture can be named twice: where it arrived, and where it was put for this turn.
   const named = new Set<string>(); const once = paths.filter((p) => { const n = p.slice(Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))); const k = /[0-9a-f]{8}/.test(n) ? n : p; return !named.has(k) && !!named.add(k); });

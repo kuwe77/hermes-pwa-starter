@@ -4,12 +4,17 @@ const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\
 
 /** One plain line for a title, button or outcome. */
 export const plain = (s: unknown, max = 120) => preview(String(s ?? '').replace(EMOJI, ' '), max).replace(/^[\s·:,-]+/, '').trim();
-/** Control and text-direction characters can make a line read differently from what it is. */
-const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+/** What a person cannot see and Hermes still reads: control and text-direction characters, invisible letters, and the "tag" letters that can spell a whole hidden sentence. */
+const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\ue000-\uf8ff\u{e0000}-\u{10ffff}]/gu;
+/** The text as they saw it, for what goes on to Hermes after a yes. */
+/** `@url:…`, `@file:…` and `@diff` make Hermes fetch something the moment a message goes out. In words from elsewhere the sign becomes one that only looks like it. */
+export const inert = (s: string) => s.replace(/(?<![\w/])@(?=(?:diff|staged)\b|[A-Za-z][\w-]*:)/g, '\uff20');
+export const FETCHES = /(?<![\w/])@(?=(?:diff|staged)\b|(?:file|folder|git|url):)/;
+export const seen = (s: unknown) => String(s ?? '').replace(/\r\n?/g, '\n').replace(UNSEEN, '');
 // Anchored and capped, so a stranger's endless run of letters cannot make this crawl.
 const ADDRESS = /(https?:\/\/[^\s<>\\]*[^\s<>\\.,;:!?)'"\]*_]|(?<![\w.+-])[\w.+-]{1,64}@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)+(?![\w-]))/gi;
 /** Markdown that shows `s` letter for letter. Everything a stranger wrote, and every draft that will be sent, goes through it: raw text could close our layout, hide what follows or add its own headings. */
-export const exact = (s: unknown) => String(s ?? '').replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().split('\n').map((l) => l
+export const exact = (s: unknown) => seen(s).trim().split('\n').map((l) => l
   .replace(/^[ \t]+/, (w) => '\u00a0'.repeat(Math.min(w.length, 12)))
   .split(ADDRESS).map((part, i) => (i % 2 ? `<${part}>` : part.replace(/[\\`*_[\]<>&~|]/g, '\\$&').replace(/www\.|ftp:/gi, (w) => `${w.slice(0, 3)}\\${w[3]}`))).join('')
   .replace(/^[#+=-]/, '\\$&').replace(/^(\d+)([.)])/, '$1\\$2')).join('\n');

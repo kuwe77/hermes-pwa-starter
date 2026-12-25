@@ -27,6 +27,10 @@ export interface TopicsApi {
   /** Send as the owner into a topic's live session. Resolves once Hermes admits it. */
   /** `asked`: they pressed something that promises Hermes acts on it, so it goes out even where typed messages are only kept as notes. */
   send(topicId: string, input: { text: string; clientId: string; asked?: boolean; fileIds?: string[]; via?: 'app' | 'voice'; sendAt?: number | null; voiceContext?: string; re?: Re | null }): Promise<{ clientId: string; state: 'queued' | 'scheduled' | 'saved' }>;
+  /** A new chat that lives in this app only. */
+  create(name: string): Promise<Topic>;
+  /** Puts a chat of this app away, or brings it back. False when there is no such chat. */
+  putAway(topicId: string, away: boolean): boolean;
   /** Mark something new so the list refreshes. */
   touch(topicId: string): void;
 }

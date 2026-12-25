@@ -13,7 +13,7 @@ import { CardView, Snooze } from '../../ui/CardView.tsx';
 import { Bar, Screen, Skeleton, Trouble } from '../../ui/kit.tsx';
 import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
-import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
+import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
 import { useToday } from '../../screens/Today.tsx';
 import { DayLine } from '../../ui/DayLine.tsx';
@@ -69,20 +69,20 @@ const canWait = (c: Card) => c.state === 'open' || c.state === 'late' || c.state
 /** What a card says in one line. One that may or may not have gone out says so before anything else. */
 const words = (c: Card) => (c.state === 'unknown' ? `Not confirmed: ${c.title}` : c.state === 'failed' ? `Did not work: ${c.title}` : c.state === 'working' ? `On it: ${c.title}` : c.title);
 /** The sheet keeps the card they tapped, even if another one takes its place in the row meanwhile. */
-const Answer = ({ c, more = 0, review }: { c: Card; more?: number; review?: () => void }) => { const [later, setLater] = useState<Card | null>(null); return <>{c.state !== 'working' && <button className="btn" data-v="primary" data-s="sm" aria-label={`Review ${c.title}`} onClick={review ?? (() => go(`/inbox?card=${E(c.id)}`))}>Review</button>}{canWait(c) && <button className="btn" data-v="line" data-s="sm" aria-label={`Later, ${c.title}`} onClick={() => setLater(c)}>Later</button>}{more > 0 && <a className="sm more" {...link('/inbox')}>{more} more</a>}{later && <Snooze card={later} onClose={() => setLater(null)} />}</>; };
+const Answer = ({ c, more = 0, review, at = '/inbox' }: { c: Card; more?: number; review?: () => void; at?: string }) => { const [later, setLater] = useState<Card | null>(null); return <>{c.state !== 'working' && <button className="btn" data-v="primary" data-s="sm" aria-label={`Review ${c.title}`} onClick={review ?? (() => go(`${at}?card=${E(c.id)}`))}>Review</button>}{canWait(c) && <button className="btn" data-v="line" data-s="sm" aria-label={`Later, ${c.title}`} onClick={() => setLater(c)}>Later</button>}{more > 0 && <a className="sm more" {...link(at)}>{more} more</a>}{later && <Snooze card={later} onClose={() => setLater(null)} />}</>; };
 function Session({ t, look, held, here, open }: { t: Topic; look: Look; held: Card[]; here: boolean; open: (f: Filed) => void }) {
   const says = useSays(t); const c = held[0]; const busy = t.turn === 'working'; const file = t.file && Date.now() - t.file.at < 2 * DAY ? t.file : null; const plan = t.plan;
   const mood: Mood = c || t.turn === 'waiting' ? 'ask' : busy ? 'busy' : t.unread ? 'look' : t.last?.role === 'assistant' && Date.now() - t.last.at < DAY ? 'glad' : 'look';
-  return <One look={look} mood={mood} fresh={t.unread} seed={t.id} here={here} to={topicTo(t.id)} name={t.name} bot={t.kind === 'dm'} says={c ? words(c) : says} signs={t.lockedTo || t.notesOnly || t.muted || t.pinned ? <Signs t={t} /> : undefined} under={<>{busy && plan ? <span data-num>{plan.done} of {plan.total}</span> : t.last && !busy ? <time>{when(t.last.at)}</time> : null}</>}>
-    {c ? <Answer c={c} more={held.length - 1} /> : t.turn === 'waiting' ? <a className="btn" data-v="primary" data-s="sm" {...link(topicTo(t.id))}>Answer</a> : busy ? <Progress id={t.id} /> : file ? <Chip f={file} open={open} /> : null}</One>;
+  return <One look={look} mood={mood} fresh={t.unread} seed={t.id} here={here} to={rowTo(t)} name={t.name} bot={t.kind === 'dm'} says={c ? words(c) : says} signs={t.lockedTo || t.notesOnly || t.muted || t.pinned ? <Signs t={t} /> : undefined} under={<>{busy && plan ? <span data-num>{plan.done} of {plan.total}</span> : t.last && !busy ? <time>{when(t.last.at)}</time> : null}</>}>
+    {c ? <Answer c={c} more={held.length - 1} at={t.kind === 'pa' ? '/pa' : undefined} /> : t.turn === 'waiting' ? <a className="btn" data-v="primary" data-s="sm" {...link(topicTo(t.id))}>Answer</a> : busy ? <Progress id={t.id} /> : file ? <Chip f={file} open={open} /> : null}</One>;
 }
 const Mate = ({ b, look, here }: { b: Bot; look: Look; here: boolean }) => <One look={look} mood={b.state === 'on' ? 'look' : 'off'} seed={b.id} here={here} to={`/bots/${E(b.id)}`} name={b.name} bot says={b.state === 'on' ? b.role : b.state === 'paused' ? 'Paused. It will not answer until you turn it on.' : 'Off'} under={b.lastActiveAt ? <time>{when(b.lastActiveAt)}</time> : undefined} />;
 
 /** The list of everyone: bots and sessions together. */
 function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?: string; /** Beside the rail, which has the mark and the other keys. */ desk?: boolean }) {
-  const topics = useApp((s) => s.topics); const bots = useBots(); const look = useCast(); const { all } = useAsks(); const list = useRef<HTMLDivElement>(null); const [file, setFile] = useState<Filed | null>(null);
-  const held = useMemo(() => { const m = new Map<string, Card[]>(); const known = new Set(topics?.map((t) => t.id)); for (const c of all) { const k = c.topicId && known.has(c.topicId) ? c.topicId : 'dm'; m.set(k, [...(m.get(k) ?? []), c]); } return m; }, [topics, all]);
-  const busy = (t: Topic) => t.turn === 'working' || t.turn === 'queued'; const needs = (t: Topic) => held.has(t.id) || t.turn === 'waiting';
+  const topics = useApp((s) => s.topics); const bots = useBots(); const look = useCast(); const { all } = useAsks(); const every = useApp((s) => s.open); const list = useRef<HTMLDivElement>(null); const [file, setFile] = useState<Filed | null>(null);
+  const held = useMemo(() => { const m = new Map<string, Card[]>(); const known = new Set(topics?.map((t) => t.id)); for (const c of all) { const k = c.topicId && known.has(c.topicId) ? c.topicId : 'dm'; m.set(k, [...(m.get(k) ?? []), c]); } const pa = every?.filter((c) => c.source === 'pa') ?? []; const its = topics?.find((t) => t.kind === 'pa'); if (its && pa.length) m.set(its.id, pa); return m; }, [topics, all, every]);
+  const busy = (t: Topic) => t.turn === 'working' || t.turn === 'queued'; const needs = (t: Topic) => (held.has(t.id) && t.kind !== 'pa') || t.turn === 'waiting';
   // What waits on them, then what is moving, then the rest by when it last had something to say.
   const rows = [...(topics ?? []).map((t) => ({ at: t.last?.at ?? 0, rank: needs(t) ? 3 : busy(t) ? 2 : t.pinned ? 1 : 0, t, b: undefined as Bot | undefined })), ...(bots ?? []).filter((b) => !b.isMain).map((b) => ({ at: b.lastActiveAt ?? 0, rank: 0, t: undefined as Topic | undefined, b }))].sort((a, b) => b.rank - a.rank || b.at - a.at);
   const sessions = topics?.filter((t) => t.kind !== 'dm').length ?? 0;
@@ -91,7 +91,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
   return <section className="screen room-home">{desk ? <header className="bar" data-root=""><h1>Chats</h1><NewKey /></header> : <header className="bar" data-root=""><h1><Wing /><span>Hermes</span></h1><HomeKeys /></header>}
     <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p></div>
     <div className="scroll" ref={list}><div className="talk">{lost[0] && <One look="hermes" mood="ask" seed="lost" name="Hermes" bot says={words(lost[0])}><Answer c={lost[0]} more={lost.length - 1} /></One>}
-        {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t, b }) => (t ? <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic} /> : <Mate key={`bot:${b!.id}`} b={b!} look={look(`bot:${b!.id}`)} here={path === `/bots/${E(b!.id)}`} />))}</nav> : lost[0] ? null : <FirstChat />}
+        {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t, b }) => (t ? <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic || (t.kind === 'pa' && path === '/pa')} /> : <Mate key={`bot:${b!.id}`} b={b!} look={look(`bot:${b!.id}`)} here={path === `/bots/${E(b!.id)}`} />))}</nav> : lost[0] ? null : <FirstChat />}
         {topics && <PutAway n={topics.length} />}</div></div>{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;
 }
 

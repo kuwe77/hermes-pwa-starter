@@ -22,7 +22,7 @@ const enter = async (code: string) => (await app.request('http://localhost:9140/
 
 /** Loads the plugin the way Hermes does, with a stand-in for Hermes, and sends it /pwa. */
 const PY = `import importlib.util, json, sys, types
-s = importlib.util.spec_from_file_location("p", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+s = importlib.util.spec_from_file_location("p", sys.argv[1], submodule_search_locations=[sys.argv[1][:-len("__init__.py")]]); m = importlib.util.module_from_spec(s); sys.modules["p"] = m; s.loader.exec_module(m)
 a = json.loads(sys.argv[2]); got = {}
 class Ctx:
     def get_config(self, k, default=None): return a["config"].get(k, default)

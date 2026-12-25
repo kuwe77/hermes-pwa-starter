@@ -31,6 +31,8 @@ export function openStore(file = path.join(DATA_DIR, 'app.db')): DatabaseSync {
     CREATE TABLE IF NOT EXISTS pairing(code_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, used_at INTEGER);
     CREATE TABLE IF NOT EXISTS push_subs(id TEXT PRIMARY KEY, device_id TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL, last_ok_at INTEGER, last_error TEXT, dead_at INTEGER);
     CREATE TABLE IF NOT EXISTS alerts(card_id TEXT PRIMARY KEY, count INTEGER NOT NULL, next_at INTEGER, last_at INTEGER);
+    CREATE TABLE IF NOT EXISTS pa_items(id TEXT PRIMARY KEY, about TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, noticed TEXT NOT NULL, why TEXT NOT NULL, plan TEXT NOT NULL, changes INTEGER NOT NULL, draft TEXT NOT NULL, send_to TEXT NOT NULL, link TEXT NOT NULL, mine TEXT, state TEXT NOT NULL, reason TEXT, result TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, answered_at INTEGER);
+    CREATE INDEX IF NOT EXISTS pa_items_about ON pa_items(about);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, device_id TEXT, action TEXT NOT NULL, detail TEXT);
   `);
   return db;

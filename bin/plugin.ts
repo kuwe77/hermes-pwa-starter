@@ -9,7 +9,7 @@ import { program } from '../server/system.ts';
 const NAME = 'hermes-pwa'; const to = path.join(HERMES_HOME, 'plugins', NAME); const from = path.join(import.meta.dirname, '../plugin', NAME);
 if (!fs.existsSync(HERMES_HOME)) { console.error(`Hermes was not found in ${HERMES_HOME}.`); process.exit(1); }
 fs.mkdirSync(to, { recursive: true });
-for (const f of ['__init__.py', 'plugin.yaml']) fs.copyFileSync(path.join(from, f), path.join(to, f));
+for (const f of ['readonly.py', 'pa.py', '__init__.py', 'plugin.yaml']) fs.copyFileSync(path.join(from, f), path.join(to, f));
 // The running Hermes does not know about a data folder of your own, so it is written down beside the plugin.
 const note = path.join(to, 'data_dir.txt'); if (process.env.HERMES_PWA_DATA) fs.writeFileSync(note, DATA_DIR); else fs.rmSync(note, { force: true });
 const hermes = program('hermes', [path.join(HERMES_HOME, 'hermes-agent', '.hermes', 'bin'), path.join(HERMES_HOME, 'bin')]);

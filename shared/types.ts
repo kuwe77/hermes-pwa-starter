@@ -1,7 +1,8 @@
 /** The contract between the server and the app. Both sides import from here and nowhere else. Times are epoch ms. */
 
 import type { Re } from './reply.ts';
-export type TopicKind = 'topic' | 'dm' | 'app';
+/** `pa` is the PA's own chat. In a list it opens the PA page. */
+export type TopicKind = 'topic' | 'dm' | 'app' | 'pa';
 export type TurnState = 'idle' | 'queued' | 'working' | 'waiting';
 
 export interface Topic {
@@ -61,7 +62,7 @@ export interface Message {
 }
 
 /** `custom` is for cards of your own: give them a `label` and add a source in server/sources. */
-export type CardSource = 'question' | 'approval' | 'cron' | 'event' | 'custom';
+export type CardSource = 'question' | 'approval' | 'cron' | 'event' | 'pa' | 'custom';
 /** `unknown`: the press was sent but nothing confirmed it. Never retried automatically. */
 export type CardState = 'open' | 'working' | 'done' | 'failed' | 'unknown' | 'late' | 'closed' | 'info';
 
