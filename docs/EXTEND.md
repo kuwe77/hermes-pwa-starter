@@ -105,6 +105,8 @@ The choices on the PA page are the list `WATCH` in `shared/pa.ts`. The plugin ha
 
 A design is a folder in `src/designs/` with its own frame, colours and, if you want, its own pages. Add it to `DESIGNS` in `src/designs/index.tsx`. The shared screens keep working without any change.
 
+Everyone starts with Common Room. To start with another one, change its name in `src/lib/design.ts`, `public/theme.js` and `server/settings.ts`. The app icon is drawn by `node scripts/icons.ts`.
+
 ## Working on it
 
 The installed app runs from its own folder, so change a second clone and give it its own data. On Windows, run these in Git Bash:

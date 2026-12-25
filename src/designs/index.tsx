@@ -10,10 +10,10 @@ import { crew } from './crew/index.tsx';
 import { room } from './room/index.tsx';
 import type { Frame } from './nav.ts';
 
-/** One whole look for the app: its frame, its pages and its colours. To add one, make a folder and put it in the list below. Pages left out are the first design's. */
+/** One whole look for the app: its frame, its pages and its colours. To add one, make a folder and put it in the list below. Pages left out are Glass's. */
 export interface Design { id: string; name: string; line: string; /** A small drawing of its home page. */ Preview: ComponentType; Frame: ComponentType<Frame>; Inbox?: ComponentType; Today?: ComponentType; More?: ComponentType }
-export const DESIGNS: Design[] = [glass, crew, room];
-export const useDesign = () => { const id = useDesignId(); return DESIGNS.find((d) => d.id === id) ?? glass; };
+export const DESIGNS: Design[] = [room, glass, crew];
+export const useDesign = () => { const id = useDesignId(); return DESIGNS.find((d) => d.id === id) ?? room; };
 
 const save = (id: string) => api<Settings>('/api/settings', { method: 'PATCH', json: { design: id } }).then((r) => { if (due() === id) setDue(''); useApp.setState((s) => (s.me ? { me: { ...s.me, settings: { ...s.me.settings, design: id } } } : {})); return r; });
 /** The computer says which design they use. A choice made here that never reached it goes first, and nothing changes under something they are filling in. */

@@ -83,7 +83,7 @@ test('Common Room: a file goes by a name they can read', () => {
 });
 test('one tap changes the whole app and is remembered; a design this version does not have falls back', () => {
   let closed = 0; switchDesign('crew', { x: 1, y: 1 }, () => closed++); assert.equal(closed, 1); assert.equal(g.document.documentElement.dataset.design, 'crew'); assert.equal(g.localStorage.getItem('design'), 'crew');
-  applyDesign('gone'); assert.equal(g.document.documentElement.dataset.design, 'glass');
+  applyDesign('gone'); assert.equal(g.document.documentElement.dataset.design, 'room');
 });
 test('a design keeps its colours to itself', () => {
   for (const id of ['crew', 'room']) {
@@ -100,4 +100,9 @@ test('a choice the computer never heard about is sent again and is not undone by
     followDesign('glass'); assert.equal(g.document.documentElement.dataset.design, 'glass'); // another device's choice
     g.document.activeElement = { matches: () => true }; followDesign('crew'); assert.equal(g.document.documentElement.dataset.design, 'glass'); // not while they type
   } finally { g.fetch = was; setDue(''); applyDesign('glass'); }
+});
+test('everyone starts with Common Room, in the page, on the computer and in the colours around the app', async () => {
+  const { FIRST } = await import('../src/lib/design.ts'); const { DEFAULTS } = await import('../server/settings.ts'); const at = (f: string) => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
+  assert.equal(FIRST, 'room'); assert.equal(DEFAULTS.design, FIRST); assert.ok(at('public/theme.js').includes(`localStorage.getItem('design') || '${FIRST}'`)); assert.equal(DESIGNS[0].id, FIRST);
+  const m = JSON.parse(at('public/manifest.webmanifest')); applyDesign(FIRST); assert.equal(m.background_color, '#07070d'); assert.equal(at('index.html').match(/name="theme-color"[^>]*content="#07070d"/g)?.length, 2); applyDesign('glass');
 });

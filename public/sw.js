@@ -1,5 +1,5 @@
 /* Push, badge and the app's own files, so it opens without waiting for the computer. Recent chats are kept in CHATS, which only the app creates (when signed in) and deletes (on sign out). */
-const SHELL = 'shell-v4', CHATS = 'chats-v1';
+const SHELL = 'shell-v5', CHATS = 'chats-v1';
 /** The newest page goes in only together with the files it asks for, so what is kept always works by itself. Older copies of the app go once this one is whole. */
 async function keep(r) {
   if (!r.ok || r.redirected) return;

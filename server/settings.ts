@@ -4,7 +4,7 @@ import type { Bus } from './ctx.ts';
 
 export const DEFAULTS: Settings = {
   quietFrom: null, quietTo: null, previews: true, notifyReplies: 'long', notifyCrons: true, notifyEvents: true, notifyReports: true,
-  ladder: [1, 3, 10, 30, 60], theme: 'auto', design: 'glass', voice: 'cove', transcriber: 'chatgpt', confirmVoiceNotes: true,
+  ladder: [1, 3, 10, 30, 60], theme: 'auto', design: 'room', voice: 'cove', transcriber: 'chatgpt', confirmVoiceNotes: true,
 };
 export function createSettings(db: DatabaseSync, bus: Bus) {
   const read = db.prepare("SELECT value FROM kv WHERE key='settings'");

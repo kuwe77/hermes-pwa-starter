@@ -26,7 +26,7 @@ test('the app opens from the phone, and the newer one behind it is there the nex
 test('a build that is only half there is not kept, whether its script is missing or answered with the page', async () => {
   for (const half of ['404', html('two')]) {
     const net: Record<string, string> = { ...rest, '/': html('one'), '/assets/one.js': 'ONE' }; const p = phone(net); await p.fire('install'); net['/'] = html('two'); net['/assets/two.js'] = half;
-    await p.open(); assert.equal(await p.open(), html('one')); assert.equal(p.stores['shell-v4']['/assets/two.js'], undefined); await p.get('/assets/two.js'); assert.equal(p.stores['shell-v4']['/assets/two.js'], undefined);
+    await p.open(); assert.equal(await p.open(), html('one')); assert.equal(p.stores['shell-v5']['/assets/two.js'], undefined); await p.get('/assets/two.js'); assert.equal(p.stores['shell-v5']['/assets/two.js'], undefined);
     net['/assets/two.js'] = 'TWO'; await p.open(); assert.equal(await p.open(), html('two'));
   }
 });
@@ -34,7 +34,7 @@ test('a build that is only half there is not kept, whether its script is missing
 test('a poor line while updating keeps the copy they have, and never turns a page that did arrive into an error', async () => {
   const net: Record<string, string> = { ...rest, '/': html('two') }; const p = phone(net, { 'shell-v3': { '/': html('one'), '/assets/one.js': 'ONE' }, 'chats-v1': { '/start': '{}' } });
   await p.fire('install'); await p.fire('activate'); assert.ok(p.stores['shell-v3']); assert.equal(await p.open(), html('one'));
-  net['/assets/two.js'] = 'TWO'; await p.open(); assert.deepEqual(Object.keys(p.stores).sort(), ['chats-v1', 'shell-v4'], 'the old copy goes, the chats stay'); assert.equal(await p.open(), html('two'));
+  net['/assets/two.js'] = 'TWO'; await p.open(); assert.deepEqual(Object.keys(p.stores).sort(), ['chats-v1', 'shell-v5'], 'the old copy goes, the chats stay'); assert.equal(await p.open(), html('two'));
   assert.equal(await phone({ '/': html('two') }).open(), html('two'), 'nothing kept and the script out of reach');
 });
 
@@ -42,7 +42,7 @@ test('a new build takes over by itself once, and never over something they would
   const kept = new Map<string, string>(); const session = new Map<string, string>(); let reloads = 0; let open: unknown = null;
   const define = (o: Record<string, unknown>) => { for (const [k, value] of Object.entries(o)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }); };
   define({ localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => session.set(k, v) }, location: { pathname: '/t/dm', reload: () => { reloads++; } }, document: { querySelectorAll: () => [], querySelector: () => open, activeElement: null }, performance: { now: () => 900 },
-    caches: { keys: async () => ['shell-v4', 'chats-v1'], open: async () => ({ match: async (u: string) => kept.get(u), put: async (u: string, r: Response) => { kept.set(u, await r.text()); } }) }, fetch: async (u: string) => new Response(u === '/' ? html('two') : 'TWO', { headers: { 'content-type': u === '/' ? 'text/html' : 'text/javascript' } }) });
+    caches: { keys: async () => ['shell-v5', 'chats-v1'], open: async () => ({ match: async (u: string) => kept.get(u), put: async (u: string, r: Response) => { kept.set(u, await r.text()); } }) }, fetch: async (u: string) => new Response(u === '/' ? html('two') : 'TWO', { headers: { 'content-type': u === '/' ? 'text/html' : 'text/javascript' } }) });
   const { hold, moveTo } = await import('../src/lib/shell.ts'); const { edit } = await import('../src/lib/draft.ts');
   const free = hold(); assert.equal(await moveTo('b1'), false, 'while recording'); free(); free(); edit('dm', { atts: [{ id: 'a', name: 'a.pdf' }] }); assert.equal(await moveTo('b1'), false, 'with a file waiting'); edit('dm', { atts: [] }); open = {}; assert.equal(await moveTo('b1'), false, 'with something open'); open = null;
   assert.equal(reloads, 0); assert.equal(await moveTo('b1'), true); assert.equal(await moveTo('b1'), false, 'only once'); assert.equal(reloads, 1); assert.deepEqual([...kept.keys()], ['/assets/two.js', '/']);
