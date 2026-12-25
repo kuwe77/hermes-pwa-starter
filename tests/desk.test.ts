@@ -8,7 +8,7 @@ import type { Topic } from '../shared/types.ts';
 const { useApp } = await import('../src/lib/store.ts');
 const { fits, Jump, step } = await import('../src/ui/Desk.tsx' as string);
 const { sideOf, room } = await import('../src/designs/room/index.tsx' as string);
-const topic = (id: string, name: string, at: number): Topic => ({ id, kind: 'topic', threadId: id, name, color: '#2dd4bf', sessionId: null, lockedTo: null, model: null, turn: 'idle', turnStartedAt: null, unread: 0, openCards: 0, last: { text: 'x', at, from: 'kiko' }, pinned: false }) as unknown as Topic;
+const topic = (id: string, name: string, at: number): Topic => ({ id, kind: 'topic', threadId: id, name, color: '#2dd4bf', sessionId: null, lockedTo: null, model: null, turn: 'idle', turnStartedAt: null, unread: 0, openCards: 0, last: { role: 'assistant', text: 'x', at }, pinned: false }) as unknown as Topic;
 Object.assign(useApp.getInitialState(), { topics: [topic('t:1', 'Payment', 1000), topic('t:2', 'Content Ideas', 9000)] });
 
 test('the jump box finds a chat by any words in its name', () => { assert.ok(fits('Content Automation HAM', 'ham cont')); assert.ok(fits('Payment', '')); assert.ok(!fits('Payment', 'pay x')); });
