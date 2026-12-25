@@ -10,6 +10,7 @@ import { talking } from './lib/voice.ts';
 import type { Me } from '../shared/types.ts';
 import { followDesign, useDesign } from './designs/index.tsx';
 import { Bar, Empty, forgetPages, offer, Screen, Toasts, warm } from './ui/kit.tsx';
+import { Desk } from './ui/Desk.tsx';
 import { Scene, type View } from './ui/Scene.tsx';
 import { Chat, Past } from './screens/Chat.tsx';
 import { Inbox } from './screens/Inbox.tsx';
@@ -26,6 +27,7 @@ import { Call } from './screens/Call.tsx';
 import { Welcome } from './screens/Welcome.tsx';
 
 startDesign();
+const NAMES: Record<string, string> = { inbox: 'Needs you', today: 'Today', files: 'Files', more: 'More', crons: 'Schedule', bots: 'Bots', events: 'Alerts', usage: 'Usage', settings: 'Settings', vault: 'Vault', plugins: 'Plugins', marketplace: 'Plugins', search: 'Search', archive: 'Old chat' };
 /** The chat at the front can change while they talk; the call stays with the one it started in. */
 function AnyCall({ id }: { id: string }) { const [first] = useState(id); return <Call id={first} />; }
 export function App() {
@@ -45,7 +47,8 @@ export function App() {
   if (seg[0] === 'call' && topics && front(topics)) return <><AnyCall id={front(topics)!.id} /><Toasts /></>;
   const In = D.Inbox ?? Inbox; const Day = D.Today ?? Today; const Rest = D.More ?? More;
   const page = () => { switch (seg[0]) { case 'inbox': return <In />; case 'today': return <Day />; case 'files': return <Files key={url} />; case 'more': return <Rest />; case 'crons': return seg[1] ? <CronPage id={seg[1]} /> : <Crons />; case 'bots': return seg[1] ? <BotPage key={seg[1]} id={seg[1]} /> : <Bots />; case 'events': return <Events />; case 'usage': return <Usage />; case 'settings': return <Settings />; case 'vault': return <Vault />; case 'plugins': case 'marketplace': return <Plugins shop={seg[0] === 'marketplace'} />; case 'search': return <Search />; case 'archive': return <Past key={url} sid={seg[1]} />; case 'share': return <Share />; case 'call': return topics ? <Screen bar={<Bar title="Call" parent="/" />}><FirstChat mark /></Screen> : null; default: return null; } };
+  const named = topics?.find((t) => t.id === topic)?.name ?? NAMES[seg[0]] ?? '';
   const lost = linkState === 'offline' || linkState === 'down';
   const banner = lost ? <div className="offline" role="status"><WifiOff size={18} />{linkState === 'offline' ? 'Computer out of reach. This may be old.' : 'Hermes is restarting. Messages wait.'}</div> : fresh ? <button className="offline" data-c="new" onClick={() => void fetchShell().finally(() => location.reload())}>A new version is ready. Tap to update.</button> : null;
-  return <><D.Frame key={D.id} path={path} topic={topic} view={view} wide={wide} banner={banner} bare={!!(topic || seg[0] === 'archive') && !wide} waiting={waiting} chat={topic ? <Chat key={topic} id={topic} /> : null} page={path === '/' || topic ? null : page()} /><Toasts /></>;
+  return <><D.Frame key={D.id} path={path} topic={topic} view={view} wide={wide} banner={banner} bare={!!(topic || seg[0] === 'archive') && !wide} waiting={waiting} chat={topic ? <Chat key={topic} id={topic} /> : null} page={path === '/' || topic ? null : page()} />{wide && <Desk name={named} waiting={waiting} />}<Toasts /></>;
 }

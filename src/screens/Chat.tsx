@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowDown, ArrowUp, BellOff, BookText, Bookmark, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, CornerUpLeft, Cpu, FileText, FolderOpen, Languages, Mic, MoreHorizontal, NotebookPen, Phone, Pin, Plus, RotateCcw, Shapes, SquarePen, Trash2, X, Zap } from 'lucide-react';
-import type { MediaItem, Message, TimelineItem, TimelinePage, ToolStep, Topic } from '../../shared/types.ts';
+import { ArrowDown, ArrowUp, BellOff, BookText, Bookmark, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, CornerUpLeft, Cpu, FileText, FolderOpen, Languages, Mic, MoreHorizontal, NotebookPen, PanelRight, Phone, Pin, Play, Plus, RotateCcw, Shapes, SquarePen, Trash2, X, Zap } from 'lucide-react';
+import type { FileItem, MediaItem, Message, TimelineItem, TimelinePage, ToolStep, Topic } from '../../shared/types.ts';
 import type { Re } from '../../shared/reply.ts';
 import { api, ApiFail } from '../lib/api.ts';
 import { addWords, draft, edit, fit, MAX_FILES, putBack, useDraft, type Att } from '../lib/draft.ts';
-import { usePart } from '../lib/design.ts';
-import { go, useCardParam, useParam } from '../lib/router.ts';
+import { useDesignId, usePart } from '../lib/design.ts';
+import { go, link, useCardParam, useParam, useRoomy } from '../lib/router.ts';
 import { attempt, dropUnsent, key, loadFeed, loadTurn, onLive, openFeed, send, toast, useApp } from '../lib/store.ts';
 import { clock, day, dayKey, full, hourOf, took } from '../lib/time.ts';
 import { micError, record, transcribe, type Recorder } from '../lib/voice.ts';
@@ -16,6 +16,7 @@ import { Wave } from '../ui/Wave.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
 import { Media } from '../ui/Media.tsx';
 import { Quoted, Replying, reOf, seek, useSwipe } from '../ui/Reply.tsx';
+import { Viewer } from '../ui/Viewer.tsx';
 import { EventRow } from './Events.tsx';
 
 const E = encodeURIComponent;
@@ -47,7 +48,10 @@ export function Past({ topicId, sid }: { topicId?: string; sid?: string | null }
     {menu && <MsgMenu m={menu} topicId={topicId} onClose={() => setMenu(null)} />}
   </section>;
 }
+const sideWas = () => { try { return localStorage.getItem('chat-side') !== 'shut'; } catch { return true; } };
 function Room({ id }: { id: string }) {
+  // With room to spare, what is known about a chat stays open beside it. They can shut it, and it stays shut.
+  const roomy = useRoomy(useDesignId() === 'crew'); const [side, setSide] = useState(sideWas); const flip = (on: boolean) => { setSide(on); try { localStorage.setItem('chat-side', on ? 'open' : 'shut'); } catch {} };
   const Lead = usePart('Lead');
   const topic = useApp((s) => s.topics?.find((t) => t.id === id)); const feed = useApp((s) => s.feeds[id]); const ready = useApp((s) => !!s.topics && s.synced > 0); /* The list kept on the phone may not have a new topic yet. */
   const { box, stick, toEnd, moved } = useEnd(feed?.items, feed?.loaded); const [away, setAway] = useState(false); const [menu, setMenu] = useState<Message | null>(null); const [info, setInfo] = useState(false);
@@ -67,13 +71,14 @@ function Room({ id }: { id: string }) {
   const mark = useSwipe(box, reply, !ready || !!topic);
   const onScroll = () => setAway(moved(feed?.before ? () => loadFeed(id, true) : null) > 500);
   if (ready && !topic) return <section className="screen"><Bar title="Not found" parent="/" /><Empty title="That topic is not here">It may have been removed from Hermes.</Empty></section>;
-  return <section className="chat">
-    <Bar parent="/" lead={Lead && <Lead id={id} />} title={<button style={{ fontWeight: 'inherit', font: 'inherit', maxWidth: '100%' }} className="clip" onClick={() => setInfo(true)}>{topic?.name ?? ' '}</button>} sub={topic ? <Sub topic={topic} /> : ' '}><button className="ib" aria-label="Call about this" onClick={() => go(`/call/${E(id)}`)}><Phone size={22} /></button><button className="ib" aria-label="Topic options" onClick={() => setInfo(true)}><MoreHorizontal size={24} /></button></Bar>
+  const beside = roomy && side && !!topic;
+  return <section className="chat" data-side={beside || undefined}>
+    <Bar parent="/" lead={Lead && <Lead id={id} />} title={<button style={{ fontWeight: 'inherit', font: 'inherit', maxWidth: '100%' }} className="clip" onClick={() => (roomy ? flip(!side) : setInfo(true))}>{topic?.name ?? ' '}</button>} sub={topic ? <Sub topic={topic} /> : ' '}><button className="ib" aria-label="Call about this" onClick={() => go(`/call/${E(id)}`)}><Phone size={22} /></button>{roomy ? <button className="ib" aria-label={side ? 'Hide details' : 'Show details'} aria-expanded={side} onClick={() => flip(!side)}><PanelRight size={22} /></button> : <button className="ib" aria-label="Topic options" onClick={() => setInfo(true)}><MoreHorizontal size={24} /></button>}</Bar>
     <div ref={box} className="scroll feed" onScroll={onScroll}><div className="inner">{mark}
       {!feed?.loaded ? (feed?.error ? <Trouble error={feed.error} retry={() => void loadFeed(id)} /> : <Skeleton rows={5} h={72} />) : <>{feed.before && <p className="day">Loading earlier</p>}{!feed.items.length && <Empty mark title="Say something to Hermes">Type below, hold a voice note or call.</Empty>}<Feed items={feed.items} onMenu={setMenu} topicId={id} onReply={reply} onSeek={find} /><Live id={id} /></>}
     </div></div>
     <Composer id={id} away={away} toEnd={() => { stick.current = true; toEnd(true); }} notes={!!topic?.notesOnly} onSeek={find} onSent={() => { stick.current = true; }} />
-    {menu && <MsgMenu m={menu} topicId={id} onReply={reply} onClose={() => setMenu(null)} />}{info && topic && <TopicInfo id={id} onClose={() => setInfo(false)} />}
+    {menu && <MsgMenu m={menu} topicId={id} onReply={reply} onClose={() => setMenu(null)} />}{info && topic && !roomy && <TopicInfo id={id} onClose={() => setInfo(false)} />}{beside && <aside className="tinfo scroll" aria-label={`About ${topic.name}`}><TopicInfo key={id} id={id} side onClose={() => {}} /></aside>}
   </section>;
 }
 function Sub({ topic }: { topic: { model: string | null; notesOnly: boolean; lockedTo: string | null; kind: string } }) { return <>{topic.notesOnly ? 'Notes only, Hermes will not reply' : [topic.lockedTo && `Works on ${topic.lockedTo}`, topic.model, topic.kind === 'app' && 'App only'].filter(Boolean).join(', ') || (topic.kind === 'dm' ? 'Direct chat' : 'Shared with Telegram')}</>; }
@@ -122,6 +127,19 @@ function Composer({ id, away, toEnd, notes, onSent, onSeek }: { id: string; away
   useGrow(area, text);
   // The words scroll on beneath this box, so the feed needs to know how tall it is.
   const box = useRef<HTMLDivElement>(null); useLayoutEffect(() => { const el = box.current!; const chat = el.parentElement!; const f = () => chat.style.setProperty('--comp', `${el.offsetHeight}px`); f(); const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect(); }, []);
+  // On a big screen: files can be dropped anywhere on the chat, and typing starts here without a click first.
+  const [over, setOver] = useState(false); const take = useRef(add); take.current = add;
+  useEffect(() => {
+    const chat = box.current!.parentElement!; let deep = 0; const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
+    const enter = (e: DragEvent) => { if (!files(e)) return; e.preventDefault(); deep++; setOver(true); }; const stay = (e: DragEvent) => { if (files(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } };
+    const leave = (e: DragEvent) => { if (files(e) && --deep <= 0) { deep = 0; setOver(false); } }; const drop = (e: DragEvent) => { if (!files(e)) return; e.preventDefault(); deep = 0; setOver(false); void take.current(e.dataTransfer!.files); };
+    const type = (e: globalThis.KeyboardEvent) => {
+      const paste = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v'; if (e.defaultPrevented || e.altKey || (!paste && (e.metaKey || e.ctrlKey || e.key.length !== 1 || e.key === ' ')) || document.querySelector('dialog[open]')) return;
+      if (!document.activeElement?.matches('input, textarea, select, [contenteditable]')) area.current?.focus();
+    };
+    chat.addEventListener('dragenter', enter); chat.addEventListener('dragover', stay); chat.addEventListener('dragleave', leave); chat.addEventListener('drop', drop); document.addEventListener('keydown', type);
+    return () => { chat.removeEventListener('dragenter', enter); chat.removeEventListener('dragover', stay); chat.removeEventListener('dragleave', leave); chat.removeEventListener('drop', drop); document.removeEventListener('keydown', type); };
+  }, []);
   const uploading = atts.some((a) => !a.item); const can = (text.trim() || atts.length > 0) && !uploading;
   const submit = (sendAt?: number) => { if (!can) return; const media = atts.map((a) => a.item!); edit(id, { text: '', atts: [], voiced: false, re: null }); setSheet(null); onSent(); void send(id, text.trim(), { fileIds: media.map((m) => m.fileId), media, via: d.voiced ? 'voice' : 'app', sendAt, re }).then((ok) => { if (!ok && sendAt) putBack(id, { text, atts, voiced: d.voiced, re }); }); };
   async function mic() {
@@ -132,16 +150,16 @@ function Composer({ id, away, toEnd, notes, onSent, onSeek }: { id: string; away
   const stop = async () => { setStopping(true); if (!(await attempt(api(`/api/topics/${E(id)}/stop`, { method: 'POST' })))) setStopping(false); };
   const steer = async () => { const t = text.trim(); if (!t) return; edit(id, { text: '', re: null }); if (!(await attempt(api(`/api/topics/${E(id)}/steer`, { json: { text: t, re } }), 'Hermes will take it into account now'))) putBack(id, { text: t, voiced: d.voiced, re }); };
   const label = rec ? 'Listening' : busy || (state === 'waiting' ? 'Waiting for you' : state === 'queued' ? 'Next in line' : stopping ? 'Stopping' : step ?? 'Thinking');
-  return <div className="compose" ref={box}><p className="vh" role="status">{heard}</p>{away && <button className="tobottom" aria-label="Go to latest" onClick={toEnd}><ArrowDown size={22} /></button>}
+  return <>{over && <div className="dropit" aria-hidden="true"><b>Drop to add to your message</b></div>}<div className="compose" ref={box}><p className="vh" role="status">{heard}</p>{away && <button className="tobottom" aria-label="Go to latest" onClick={toEnd}><ArrowDown size={22} /></button>}
     {(state !== 'idle' || rec || busy) && <div className="status" data-s={state} role="status"><Wave state={rec || state === 'queued' || busy ? 'working' : state} pulse={pulse} level={rec?.level} /><span className="clip">{label}</span>{(rec || (state !== 'idle' && started)) && <span className="muted" data-num aria-hidden="true">{took(now - (rec ? recAt : started!))}</span>}{rec ? <button className="btn" data-v="quiet" data-s="sm" onClick={() => { rec.cancel(); use(null); }}>Cancel</button> : state === 'working' || state === 'waiting' ? <>{text.trim() && state === 'working' && <button className="btn" data-s="sm" onClick={steer}><Zap size={16} />Tell now</button>}<button className="btn" data-v="danger" data-s="sm" disabled={stopping} onClick={stop}><CircleStop size={17} />Stop</button></> : null}</div>}
     {d.note && state === 'idle' && !rec && !busy && <div className="status" role="status"><span className="clip">Voice note not sent yet</span><button className="btn" data-v="quiet" data-s="sm" onClick={() => edit(id, { note: null })}>Discard</button><button className="btn" data-s="sm" onClick={() => void writeDown(id, d.note!)}>Write it down</button></div>}
     {re && <Replying re={re} onSeek={onSeek} onClose={() => edit(id, { re: null })} />}
     {atts.length > 0 && <div className="atts" style={{ paddingTop: state === 'idle' ? 0 : undefined }}>{atts.map((a) => <div key={a.id} className="att" style={{ opacity: a.item ? 1 : 0.55 }}>{a.url ? <img src={a.url} alt="" /> : <span>{a.name}</span>}<button aria-label={`Remove ${a.name}`} onClick={() => edit(id, (x) => ({ atts: x.atts.filter((y) => y.id !== a.id) }))}><X size={15} /></button></div>)}</div>}
-    <form onSubmit={(e) => { e.preventDefault(); submit(); }}><button type="button" className="ib plus" aria-label="Add" {...press(() => setSheet('add'))}><Plus size={25} /></button><textarea ref={area} rows={1} aria-label="Message" placeholder={notes ? 'Save a note' : 'Message Hermes'} value={text} onChange={(e) => edit(id, { text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover) and (min-width: 900px)').matches) { e.preventDefault(); submit(); } }} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void add(e.clipboardData.files); } }} />{can && !rec ? <button className="send" aria-label="Send" onContextMenu={(e) => { e.preventDefault(); if (!notes) setSheet('when'); }}><ArrowUp size={24} strokeWidth={2.4} /></button> : <button type="button" className="send" data-idle={rec ? undefined : ''} data-rec={rec ? '' : undefined} aria-label={rec ? 'Finish voice note' : 'Voice note'} disabled={!!busy || uploading} onClick={mic}>{rec ? <Check size={24} /> : <Mic size={22} />}</button>}</form>
+    <form onSubmit={(e) => { e.preventDefault(); submit(); }}><button type="button" className="ib plus" aria-label="Add" {...press(() => setSheet('add'))}><Plus size={25} /></button><textarea ref={area} rows={1} aria-label="Message" placeholder={notes ? 'Save a note' : 'Message Hermes'} value={text} onChange={(e) => edit(id, { text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape' && re && !e.nativeEvent.isComposing) { e.preventDefault(); edit(id, { re: null }); } if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(hover: hover) and (min-width: 900px)').matches) { e.preventDefault(); submit(); } }} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void add(e.clipboardData.files); } }} />{can && !rec ? <button className="send" aria-label="Send" onContextMenu={(e) => { e.preventDefault(); if (!notes) setSheet('when'); }}><ArrowUp size={24} strokeWidth={2.4} /></button> : <button type="button" className="send" data-idle={rec ? undefined : ''} data-rec={rec ? '' : undefined} aria-label={rec ? 'Finish voice note' : 'Voice note'} disabled={!!busy || uploading} onClick={mic}>{rec ? <Check size={24} /> : <Mic size={22} />}</button>}</form>
     <input ref={pick} type="file" multiple hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} /><input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = ''; }} />
-    {sheet === 'add' && <Sheet title="Add" onClose={() => setSheet(null)}><div className="list"><button className="row" onClick={() => pick.current?.click()}><FolderOpen size={22} color="var(--accent-ink)" />Photo or file</button><button className="row" onClick={() => cam.current?.click()}><Camera size={22} color="var(--accent-ink)" />Take a photo</button><button className="row" onClick={() => setSheet('say')}><Bookmark size={22} color="var(--accent-ink)" />Quick phrases</button><button className="row" disabled={!can || notes} style={{ opacity: can && !notes ? 1 : 0.5 }} onClick={() => setSheet('when')}><CalendarClock size={22} color="var(--accent-ink)" /><span className="mid">Send later{notes && <span className="sm">Notes are saved straight away</span>}</span></button></div></Sheet>}
+    {sheet === 'add' && <Sheet title="Add" onClose={() => setSheet(null)}><div className="list"><button className="row" onClick={() => pick.current?.click()}><FolderOpen size={22} color="var(--accent-ink)" />Photo or file</button><button className="row camrow" onClick={() => cam.current?.click()}><Camera size={22} color="var(--accent-ink)" />Take a photo</button><button className="row" onClick={() => setSheet('say')}><Bookmark size={22} color="var(--accent-ink)" />Quick phrases</button><button className="row" disabled={!can || notes} style={{ opacity: can && !notes ? 1 : 0.5 }} onClick={() => setSheet('when')}><CalendarClock size={22} color="var(--accent-ink)" /><span className="mid">Send later{notes && <span className="sm">Notes are saved straight away</span>}</span></button></div></Sheet>}
     {sheet === 'when' && <When title="Send later" onPick={(t) => submit(t)} onClose={() => setSheet(null)} />}{sheet === 'say' && <Phrases id={id} current={text} onUse={(t) => { addWords(id, t); setSheet(null); }} onClose={() => setSheet(null)} />}
-  </div>;
+  </div></>;
 }
 export function When({ title, onPick, onClose }: { title: string; onPick: (t: number) => void; onClose: () => void }) {
   const [v, setV] = useState('');
@@ -183,20 +201,30 @@ function Models({ id, onDone }: { id: string; onDone: () => void }) {
   const pick = async (m: Model, confirm = false) => { setBusy(`${m.provider}/${m.model}`); try { await api(`/api/topics/${E(id)}/model`, { json: { model: m.model, provider: m.provider, ...(confirm ? { confirm } : {}) } }); toast(`This topic uses ${m.label} now`); onDone(); } catch (e) { if (e instanceof ApiFail && e.code === 'confirm') setAsk({ text: e.message, m }); else toast((e as Error).message, true); } setBusy(''); };
   return <><p className="sm muted" style={{ marginBottom: 12 }}>Only for this topic. Everything else keeps its own.</p>{!data ? (error ? <Trouble error={error} retry={reload} /> : <Skeleton rows={5} h={56} />) : !data.options.length ? <Empty title="No models to pick from">Hermes is not offering any right now.</Empty> : <div className="list" role="radiogroup" aria-label="Model">{data.options.map((m) => { const on = same(m, data.current); return <button key={`${m.provider}/${m.model}`} className="row" role="radio" aria-checked={on} disabled={!!busy} onClick={() => (on ? onDone() : void pick(m))}><span className="mid"><b className="clip">{m.label}</b>{busy === `${m.provider}/${m.model}` && <span className="sm muted">Switching</span>}</span>{on && <Check size={20} color="var(--accent-ink)" />}</button>; })}</div>}<button className="btn" style={{ width: '100%', marginTop: 14 }} onClick={onDone}>Back to topic options</button>{ask && <Confirm text={ask.text} yes={`Use ${ask.m.label}`} onYes={() => void pick(ask.m, true)} onClose={() => setAsk(null)} />}</>;
 }
-function TopicInfo({ id, onClose }: { id: string; onClose: () => void }) {
+/** The newest things shared in this chat, a click away. */
+function Peek({ topic }: { topic: Topic }) {
+  const { data } = useLoad(() => api<{ items: FileItem[] }>(`/api/files?limit=12&topicId=${E(topic.id)}`), [topic.id, topic.file?.id], `peek:${topic.id}`); const [open, setOpen] = useState<FileItem | null>(null); const all = data?.items.filter((f) => !f.missing) ?? [];
+  const pics = all.filter((f) => f.kind === 'image' || f.kind === 'video').slice(0, 6); const rest = all.filter((f) => !pics.includes(f) && f.kind !== 'image' && f.kind !== 'video').slice(0, 3); if (!pics.length && !rest.length) return null;
+  return <section><div className="headline"><h2>Files</h2><a className="sm" {...link(`/files?topic=${E(topic.id)}`)}>See all</a></div>
+    {pics.length > 0 && <div className="peek">{pics.map((f) => <button key={f.id} className="tile" aria-label={`Open ${f.name}`} title={f.name} onClick={() => setOpen(f)}><img src={`/api/files/${f.id}/thumb?w=360`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />{f.kind === 'video' && <span className="pl"><Play size={18} fill="currentColor" /></span>}</button>)}</div>}
+    {rest.length > 0 && <div className="list">{rest.map((f) => { const inside = <><FileText size={19} className="muted" /><span className="mid clip">{f.name}</span></>; return f.url ? <a key={f.id} className="row" href={f.url} title={f.name} target="_blank" rel="noopener noreferrer">{inside}</a> : <button key={f.id} className="row" title={f.name} onClick={() => setOpen(f)}>{inside}</button>; })}</div>}
+    {open && <Viewer key={open.id} file={open} onClose={() => setOpen(null)} />}</section>;
+}
+function TopicInfo({ id, onClose, side }: { id: string; onClose: () => void; /** Beside the chat, not over it. */ side?: boolean }) {
   const t = useApp((s) => s.topics?.find((x) => x.id === id))!; const [name, setName] = useState(t.name); const [brief, setBrief] = useState<string | null | undefined>(undefined); const [models, setModels] = useState(false);
   const { data: rules } = useLoad(() => api<{ text: string | null; lockedTo: string | null }>(`/api/topics/${E(id)}/rules`), [id]); const { data: later, reload } = useLoad(() => api<{ id: string; text: string; sendAt: number }[]>(`/api/topics/${E(id)}/scheduled`), [id]); const { data: reminders, reload: again } = useLoad(() => api<{ id: string; topicId: string; text: string; at: number }[]>('/api/reminders'), [id]);
   const patch = (p: object, ok?: string) => attempt(api(`/api/topics/${E(id)}`, { method: 'PATCH', json: p }), ok);
   const drop = async (path: string, then: () => void) => { await attempt(api(path, { method: 'DELETE' }), 'Cancelled'); then(); };
   const away = async () => { onClose(); go('/', true); if (await patch({ archived: true })) offer(`${t.name} is put away`, 'Undo', () => void patch({ archived: false }).then((r) => { if (r) go(`/t/${E(id)}`); })); };
-  if (models) return <Sheet title="Model" onClose={onClose}><Models id={id} onDone={() => setModels(false)} /></Sheet>;
-  return <Sheet title={t.name} onClose={onClose}><div style={{ display: 'grid', gap: 18 }}>
-    {brief === undefined ? <button className="btn" data-v="primary" onClick={async () => { setBrief(null); const r = await attempt(api<{ markdown: string }>(`/api/topics/${E(id)}/brief`)); setBrief(r?.markdown); }}><BookText size={20} />Catch me up</button> : brief === null ? <Skeleton rows={2} h={50} /> : <Markdown text={brief} />}
-    <div className="list"><Row icon={Pin} label="Keep at the top" on={t.pinned} set={(v) => void patch({ pinned: v })} /><Row icon={BellOff} label="Mute" hint="Approvals still come through" on={t.muted} set={(v) => void patch({ muted: v })} /><Row icon={NotebookPen} label="Notes only" hint="Saved here, Hermes does not reply" on={t.notesOnly} set={(v) => void patch({ notesOnly: v })} /><button className="row" onClick={() => setModels(true)}><Cpu size={21} color="var(--accent-ink)" /><span className="mid"><b>Model</b>{t.model && <span className="sm muted clip">{t.model}</span>}</span><ChevronRight size={20} className="muted" /></button><button className="row" onClick={() => go(`/files?topic=${E(id)}`)}><FolderOpen size={21} color="var(--accent-ink)" /><span className="mid"><b>Files from this topic</b></span><ChevronRight size={20} className="muted" /></button></div>
+  if (models) return <Sheet title="Model" onClose={side ? () => setModels(false) : onClose}><Models id={id} onDone={() => setModels(false)} /></Sheet>;
+  const all = <div className="tinfo-in">
+    {side && <Peek topic={t} />}{brief === undefined ? <button className="btn" data-v={side ? undefined : 'primary'} onClick={async () => { setBrief(null); const r = await attempt(api<{ markdown: string }>(`/api/topics/${E(id)}/brief`)); setBrief(r?.markdown); }}><BookText size={20} />Catch me up</button> : brief === null ? <Skeleton rows={2} h={50} /> : <Markdown text={brief} />}
+    <div className="list"><Row icon={Pin} label="Keep at the top" on={t.pinned} set={(v) => void patch({ pinned: v })} /><Row icon={BellOff} label="Mute" hint="Approvals still come through" on={t.muted} set={(v) => void patch({ muted: v })} /><Row icon={NotebookPen} label="Notes only" hint="Saved here, Hermes does not reply" on={t.notesOnly} set={(v) => void patch({ notesOnly: v })} /><button className="row" onClick={() => setModels(true)}><Cpu size={21} color="var(--accent-ink)" /><span className="mid"><b>Model</b>{t.model && <span className="sm muted clip">{t.model}</span>}</span><ChevronRight size={20} className="muted" /></button>{!side && <button className="row" onClick={() => go(`/files?topic=${E(id)}`)}><FolderOpen size={21} color="var(--accent-ink)" /><span className="mid"><b>Files from this topic</b></span><ChevronRight size={20} className="muted" /></button>}</div>
     <Waiting title="Sending later" rows={(later ?? []).map((x) => ({ ...x, at: x.sendAt }))} cancel={(x) => void drop(`/api/scheduled/${x}`, reload)} /><Waiting title="Reminders" rows={(reminders ?? []).filter((x) => x.topicId === id)} cancel={(x) => void drop(`/api/reminders/${x}`, again)} />
     <Sessions topic={t} onClose={onClose} />
     <form style={{ display: 'flex', gap: 8, alignItems: 'end' }} onSubmit={(e) => { e.preventDefault(); void patch({ name }, 'Renamed in this app'); }}><label className="f" style={{ flex: 1 }}>Name in this app<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label><button className="btn" style={{ minHeight: 48 }} disabled={!name.trim() || name === t.name}>Save</button></form>
     {rules?.text && <details><summary style={{ fontWeight: 640, cursor: 'pointer', minHeight: 44 }}>Rules Hermes follows here</summary><div className="sm"><Markdown text={rules.text} /></div></details>}
     {t.kind === 'app' && <button className="btn" data-v="danger" onClick={() => void away()}>Put this chat away</button>}
-  </div></Sheet>;
+  </div>;
+  return side ? all : <Sheet title={t.name} onClose={onClose}>{all}</Sheet>;
 }

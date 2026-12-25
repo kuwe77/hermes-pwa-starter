@@ -7,10 +7,12 @@ import { back } from '../lib/router.ts';
 import { useApp } from '../lib/store.ts';
 
 export function Bar({ title, sub, parent, children, lead }: { title: ReactNode; sub?: ReactNode; parent?: string; children?: ReactNode; lead?: ReactNode }) {
-  return <header className="bar" data-root={parent === undefined || undefined}>{parent !== undefined && <button className="ib" aria-label="Back" onClick={() => back(parent)}><ChevronLeft size={26} /></button>}{lead}<h1><div className="clip">{title}</div>{sub && <div className="sub clip">{sub}</div>}</h1>{children}</header>;
+  return <header className="bar" data-root={parent === undefined || undefined}>{parent !== undefined && <button className="ib" aria-label="Back" data-parent={parent} onClick={() => back(parent)}><ChevronLeft size={26} /></button>}{lead}<h1><div className="clip">{title}</div>{sub && <div className="sub clip">{sub}</div>}</h1>{children}</header>;
 }
-export function Screen({ bar, children, pad = true }: { bar: ReactNode; children: ReactNode; pad?: boolean }) {
-  return <section className="screen">{bar}<div className="scroll">{pad ? <div className="pad"><div className="col">{children}</div></div> : children}</div></section>;
+/** How a page uses a big screen. Nothing said is one column to read; a phone always gets one column. */
+export type Lay = 'rows' | 'flow' | 'dash' | 'pair' | 'files' | 'cards' | 'day';
+export function Screen({ bar, children, pad = true, lay }: { bar: ReactNode; children: ReactNode; pad?: boolean; lay?: Lay }) {
+  return <section className="screen" data-lay={lay}>{bar}<div className="scroll">{pad ? <div className="pad"><div className="col">{children}</div></div> : children}</div></section>;
 }
 /** Dialogs that are open, newest last. Everything behind the top one is inert, so notices have to be drawn inside it. */
 let layers: HTMLElement[] = []; const layerSubs = new Set<() => void>(); const setLayers = (n: HTMLElement[]) => { layers = n; layerSubs.forEach((f) => f()); };

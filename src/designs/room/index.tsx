@@ -1,21 +1,24 @@
 import '@fontsource-variable/google-sans-flex/wdth.css';
 import './room.css';
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { AudioLines, ChevronRight, FileText, Image, Play, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { AudioLines, ChevronRight, FileText, Image, LayoutGrid, Play, Plug, Search, type LucideIcon } from 'lucide-react';
 import type { Bot, Card, Settings, Topic } from '../../../shared/types.ts';
 import { api } from '../../lib/api.ts';
 import { register } from '../../lib/design.ts';
-import { go, link, useCardParam } from '../../lib/router.ts';
+import { jump } from '../../lib/jump.ts';
+import { go, link, useCardParam, useWide } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, full, took, when } from '../../lib/time.ts';
 import { CardView, Snooze } from '../../ui/CardView.tsx';
 import { Bar, Screen, Skeleton, Trouble } from '../../ui/kit.tsx';
 import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
-import { asks, FirstChat, HomeKeys, PutAway, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
+import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
 import { useToday } from '../../screens/Today.tsx';
-import type { Design } from '../index.tsx';
+import { DayLine } from '../../ui/DayLine.tsx';
+import { JUMP_KEY } from '../../ui/Desk.tsx';
+import { DesignKey, type Design } from '../index.tsx';
 import { isOn, many, PLACES, type Frame } from '../nav.ts';
 import { cast, CLAY, fresh, Head, type Look, type Mood } from './Head.tsx';
 
@@ -59,8 +62,8 @@ export function Progress({ id }: { id: string }) {
 }
 
 /** One line of the room: a head, who it is, what it last said, and the thing they can do about it. */
-function One({ look, mood, fresh = 0, to, name, bot, word, under, signs, says, children, here, seed }: { look: Look; mood: Mood; /** How many new things are inside. */ fresh?: number; to?: string; name: string; bot?: boolean; word?: string; /** Small print under the head. */ under?: ReactNode; /** Muted, pinned and the like, after the name. */ signs?: ReactNode; says?: ReactNode; children?: ReactNode; here?: boolean; seed: string }) {
-  return <article className="one" data-ask={mood === 'ask' || undefined} data-here={here || undefined} data-new={fresh > 0 || undefined} style={{ '--clay': CLAY[look] } as CSSProperties}><div className="face1"><Head look={look} mood={mood} fresh={fresh > 0} size={64} late={late(seed)} />{fresh > 0 && <span className="unread" aria-label={`${fresh} new`}>{many(fresh)}</span>}{under && <span className="under">{under}</span>}</div><div className="mid"><p className="who">{to ? <a aria-current={here ? 'page' : undefined} {...link(to)}><b>{name}</b></a> : <b>{name}</b>} <Kind bot={bot} word={word} />{signs && <span className="signs">{signs}</span>}</p>{says && <p className="says">{says}</p>}{children && <div className="do">{children}</div>}</div></article>;
+function One({ look, mood, fresh = 0, to, name, bot, word, under, signs, says, children, here, seed, pick }: { look: Look; mood: Mood; /** How many new things are inside. */ fresh?: number; to?: string; name: string; bot?: boolean; word?: string; /** Small print under the head. */ under?: ReactNode; /** Muted, pinned and the like, after the name. */ signs?: ReactNode; says?: ReactNode; children?: ReactNode; here?: boolean; seed: string; /** What a press on the row does instead of going to `to`. */ pick?: () => void }) {
+  return <article className="one" data-ask={mood === 'ask' || undefined} data-here={here || undefined} data-new={fresh > 0 || undefined} style={{ '--clay': CLAY[look] } as CSSProperties}><div className="face1"><Head look={look} mood={mood} fresh={fresh > 0} size={64} late={late(seed)} />{fresh > 0 && <span className="unread" aria-label={`${fresh} new`}>{many(fresh)}</span>}{under && <span className="under">{under}</span>}</div><div className="mid"><p className="who">{to ? <a data-stop="" aria-current={here ? 'page' : undefined} {...link(to)} {...(pick && { onClick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); pick(); } })}><b>{name}</b></a> : <b>{name}</b>} <Kind bot={bot} word={word} />{signs && <span className="signs">{signs}</span>}</p>{says && <p className="says">{says}</p>}{children && <div className="do">{children}</div>}</div></article>;
 }
 const canWait = (c: Card) => c.state === 'open' || c.state === 'late' || c.state === 'failed';
 /** What a card says in one line. One that may or may not have gone out says so before anything else. */
@@ -76,7 +79,7 @@ function Session({ t, look, held, here, open }: { t: Topic; look: Look; held: Ca
 const Mate = ({ b, look, here }: { b: Bot; look: Look; here: boolean }) => <One look={look} mood={b.state === 'on' ? 'look' : 'off'} seed={b.id} here={here} to={`/bots/${E(b.id)}`} name={b.name} bot says={b.state === 'on' ? b.role : b.state === 'paused' ? 'Paused. It will not answer until you turn it on.' : 'Off'} under={b.lastActiveAt ? <time>{when(b.lastActiveAt)}</time> : undefined} />;
 
 /** The list of everyone: bots and sessions together. */
-function Room({ topic = null, path = '/' }: { topic?: string | null; path?: string }) {
+function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?: string; /** Beside the rail, which has the mark and the other keys. */ desk?: boolean }) {
   const topics = useApp((s) => s.topics); const bots = useBots(); const look = useCast(); const { all } = useAsks(); const list = useRef<HTMLDivElement>(null); const [file, setFile] = useState<Filed | null>(null);
   const held = useMemo(() => { const m = new Map<string, Card[]>(); const known = new Set(topics?.map((t) => t.id)); for (const c of all) { const k = c.topicId && known.has(c.topicId) ? c.topicId : 'dm'; m.set(k, [...(m.get(k) ?? []), c]); } return m; }, [topics, all]);
   const busy = (t: Topic) => t.turn === 'working' || t.turn === 'queued'; const needs = (t: Topic) => held.has(t.id) || t.turn === 'waiting';
@@ -85,10 +88,10 @@ function Room({ topic = null, path = '/' }: { topic?: string | null; path?: stri
   const sessions = topics?.filter((t) => t.kind !== 'dm').length ?? 0;
   // Questions with no chat to sit in still get a row.
   const lost = topics && !topics.some((t) => t.id === 'dm') ? held.get('dm') ?? [] : [];
-  return <section className="screen room-home"><header className="bar" data-root=""><h1><Wing /><span>Hermes</span></h1><HomeKeys /></header>
-    <div className="lid-top"><p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p></div>
+  return <section className="screen room-home">{desk ? <header className="bar" data-root=""><h1>Chats</h1><NewKey /></header> : <header className="bar" data-root=""><h1><Wing /><span>Hermes</span></h1><HomeKeys /></header>}
+    <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p></div>
     <div className="scroll" ref={list}><div className="talk">{lost[0] && <One look="hermes" mood="ask" seed="lost" name="Hermes" bot says={words(lost[0])}><Answer c={lost[0]} more={lost.length - 1} /></One>}
-        {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics">{rows.map(({ t, b }) => (t ? <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic} /> : <Mate key={`bot:${b!.id}`} b={b!} look={look(`bot:${b!.id}`)} here={path === `/bots/${E(b!.id)}`} />))}</nav> : lost[0] ? null : <FirstChat />}
+        {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t, b }) => (t ? <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic} /> : <Mate key={`bot:${b!.id}`} b={b!} look={look(`bot:${b!.id}`)} here={path === `/bots/${E(b!.id)}`} />))}</nav> : lost[0] ? null : <FirstChat />}
         {topics && <PutAway n={topics.length} />}</div></div>{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;
 }
 
@@ -96,16 +99,32 @@ function Dock({ path, topic, waiting }: { path: string; topic: string | null; wa
   const tab = ([to, l, I]: (typeof PLACES)[number]) => <a key={to} aria-current={isOn(to, path, topic) ? 'page' : undefined} {...link(to)}><I size={25} strokeWidth={1.8} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}</a>;
   return <nav className="rdock" aria-label="Main">{tab(PLACES[0])}<div>{PLACES.slice(1).map(tab)}</div></nav>;
 }
+/** What stands beside the page on a big screen. Empty: the page brings its own list, or wants the whole width. Null: whatever was there. */
+type Side = 'chats' | 'more' | '';
+export const sideOf = (path: string, topic: string | null): Side | null => (/^\/bots\/./.test(path) ? null : path === '/' || topic || /^\/(archive|share)/.test(path) ? 'chats' : isOn('/more', path, topic) ? 'more' : '');
+/** Down the left of a big screen: every main page, and the two keys that belong to the whole app. */
+function Rail({ path, topic, waiting, chats }: { path: string; topic: string | null; waiting: number; chats: boolean }) {
+  const on = (to: string) => (to === '/' ? chats : isOn(to, path, topic) && !chats);
+  return <nav className="rail" aria-label="Main"><a className="flag" aria-label="Hermes" {...link('/')}><Wing /></a><div>{PLACES.map(([to, l, I]) => <a key={to} aria-current={on(to) ? 'page' : undefined} {...link(to)}><I size={22} strokeWidth={1.8} /><span>{l}</span>{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}</a>)}</div><CallKey /><DesignKey /></nav>;
+}
+/** Everything under More as a list that stays, so going from one to the next is one click. */
+function Places({ path }: { path: string }) {
+  const places = usePlaces(); const all: [LucideIcon, string, string, string, boolean?][] = [[LayoutGrid, 'Overview', 'The team and your computer', '/more'], ...places.slice(0, -1), [Plug, 'Plugins', 'What Hermes can use', '/plugins'], ...places.slice(-1)];
+  return <section className="screen"><header className="bar" data-root=""><h1>More</h1></header><div className="scroll"><nav className="mrows" aria-label="More" data-walk="">{all.map(([I, l, h, to, bad]) => <a key={to} data-stop="" aria-current={path.startsWith(to) || (to === '/plugins' && path === '/marketplace') ? 'page' : undefined} {...link(to)}><I size={21} strokeWidth={1.8} /><span><b>{l}</b><span className="sm muted clip" data-bad={bad || undefined}>{h}</span></span></a>)}</nav></div></section>;
+}
 function RoomFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Frame) {
   useKeep();
   // The page sits at the same spot in both layouts, so turning the phone never throws away what is open on it.
-  return <div className="app room" data-note={banner ? true : undefined} data-bare={bare || undefined}>{wide && banner}
-    {wide && <aside className="rside"><Room topic={topic} path={path} /><Dock path={path} topic={topic} waiting={waiting} /></aside>}
-    <main>{!wide && banner}{page ?? chat ?? (wide ? waiting ? <Asks /> : <Day /> : <Room />)}</main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
+  // A bot's page opens from the chats and from More, so it keeps the list they came from.
+  const was = useRef<Side>('chats'); const now = sideOf(path, topic); const side: Side = now ?? (was.current || 'chats'); was.current = side;
+  return <div className="app room" data-note={banner ? true : undefined} data-bare={bare || undefined} data-col={wide && side ? '' : undefined}>{wide && banner}
+    {wide && <Rail path={path} topic={topic} waiting={waiting} chats={side === 'chats'} />}{wide && side && <aside className="rside">{side === 'more' ? <Places path={path} /> : <Room topic={topic} path={path} desk />}</aside>}
+    <main>{!wide && banner}{page ?? chat ?? (wide ? waiting ? <Asks beside /> : <Day /> : <Room />)}</main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
 }
 
 /** Everything waiting on them: the first one is open to answer, the rest wait behind it as lines. */
-function Asks() {
+function Asks({ beside }: { /** The chats already stand beside it. */ beside?: boolean }) {
+  const wide = useWide();
   const { all: now, ready } = useAsks(); const want = useCardParam(); const every = useApp((s) => s.open); const topics = useApp((s) => s.topics); const look = useCast(); const extra = every?.find((c) => c.id === want); const all = extra && !now.includes(extra) ? [extra, ...now] : now;
   const order = [...all].sort((a, b) => Number(asks(b)) - Number(asks(a)) || a.createdAt - b.createdAt);
   // The open one stays until it is answered or they pick another; a new question joins the line.
@@ -114,6 +133,8 @@ function Asks() {
   const top = useRef<HTMLDivElement>(null); const [, again] = useReducer((n: number) => n + 1, 0); const up = () => top.current?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); useEffect(() => { if (want) up(); }, [want]);
   // The address may already name this card, from before they put it off.
   const pick = (c: Card) => { front.current = { want: c.id, due: null, id: c.id }; go(`/inbox?card=${E(c.id)}`, true); again(); up(); };
+  if (wide && !beside && first) return <div className="duo"><section className="screen"><Bar title="Needs you" sub={`${order.length} ${order.length === 1 ? 'thing is' : 'things are'} waiting`} /><div className="scroll"><nav className="ones" aria-label="Waiting on you" data-walk="">{order.map((c) => <One key={c.id} {...who(c)} to={`/inbox?card=${E(c.id)}`} pick={() => pick(c)} here={c === first} mood={c.state === 'working' ? 'busy' : 'ask'} seed={c.id} says={words(c)} under={<time>{when(c.createdAt)}</time>} />)}</nav></div></section>
+    <section className="screen"><Bar title={who(first).name} sub={first.state === 'working' ? 'On it.' : `Asked ${full(first.createdAt)}`}>{who(first).to && <a className="btn" data-v="quiet" data-s="sm" {...link(who(first).to!)}>Open chat</a>}</Bar><div className="scroll"><div className="pad"><div className="col"><div className="opened" ref={top}><One {...who(first)} mood={first.state === 'working' ? 'busy' : first.state === 'open' ? 'ask' : 'look'} seed={first.id} says={first.state === 'working' ? 'On it.' : asks(first) && first.state === 'open' ? 'I stopped here until you answer.' : 'When you have a minute.'} /><CardView key={first.id} card={first} /></div></div></div></div></section></div>;
   return <Screen bar={<Bar title="Needs you" sub={ready ? (order.length ? `${order.length} ${order.length === 1 ? 'thing is' : 'things are'} waiting` : 'Nothing is waiting') : ' '} />}><div className="talk">{!ready ? <Skeleton rows={3} h={120} /> : <><Say>What needs me?</Say>
     {first ? <div className="opened" ref={top}><One {...who(first)} mood={first.state === 'working' ? 'busy' : first.state === 'open' ? 'ask' : 'look'} seed={first.id} says={first.state === 'working' ? 'On it.' : asks(first) && first.state === 'open' ? 'I stopped here until you answer.' : 'When you have a minute.'} /><CardView key={first.id} card={first} /></div> : <One look="hermes" mood="glad" seed="none" name="Hermes" bot says="Nothing. Questions stay here until you answer them." />}
     {rest.length > 0 && <div className="ones">{rest.map((c) => <One key={c.id} {...who(c)} to={undefined} mood="ask" seed={c.id} says={words(c)} under={<time>{when(c.createdAt)}</time>}><Answer c={c} review={() => pick(c)} /></One>)}</div>}</>}</div></Screen>;
@@ -121,8 +142,8 @@ function Asks() {
 
 /** Today, told by the ones who did it. */
 function Day() {
-  const { data, error, reload, n, line, now } = useToday(); const topics = useApp((s) => s.topics); const look = useCast(); const r = data?.runs; const done = data ? [...data.day].filter((x) => x.kind === 'ok').reverse() : []; const { all } = useAsks();
-  return <Screen bar={<Bar title={data?.greeting ?? 'Today'} sub={line} />}><div className="talk">{error && !data ? <Trouble error={error} retry={reload} /> : !data ? <Skeleton rows={4} h={110} /> : <><Say>How is today?</Say><div className="ones">
+  const wide = useWide(); const { data, error, reload, n, line, now } = useToday(); const topics = useApp((s) => s.topics); const look = useCast(); const r = data?.runs; const done = data ? [...data.day].filter((x) => x.kind === 'ok').reverse() : []; const { all } = useAsks();
+  return <Screen lay="day" bar={<Bar title={data?.greeting ?? 'Today'} sub={line} />}><div className="talk">{error && !data ? <Trouble error={error} retry={reload} /> : !data ? <Skeleton rows={4} h={110} /> : <><Say>How is today?</Say>{wide && data.day.length > 0 && <DayLine runs={data.day} start={data.dayStart} />}<div className="ones">
     {n > 0 && <One look={look(all[0]?.topicId ?? 'dm')} mood="ask" seed="n" name={topics?.find((t) => t.id === all[0]?.topicId)?.name ?? 'Hermes'} bot={!all[0]?.topicId || all[0].topicId === 'dm'} says={all[0] && words(all[0])}>{all[0] && <Answer c={all[0]} more={n - 1} />}</One>}
     {data.working.map((w) => <One key={w.topicId} look={look(w.topicId)} mood="busy" seed={w.topicId} to={topicTo(w.topicId)} name={w.name} bot={w.topicId === 'dm'} says={`Working for ${took(now - w.since)}.`}><Progress id={w.topicId} /></One>)}
     {data.failed.length > 0 && <One look="hermes" mood="look" seed="f" name="Hermes" bot says={`${data.failed.length} ${data.failed.length === 1 ? 'job' : 'jobs'} failed.`}><div className="told">{data.failed.slice(0, 8).map((x) => <a key={x.id} {...link(`/crons/${E(x.cronId)}`)}><time data-num>{clock(x.startedAt)}</time><span><b>{x.cronName}</b><span className="sm bad wrap2">{x.preview || 'Failed'}</span></span></a>)}</div></One>}
@@ -132,8 +153,8 @@ function Day() {
 }
 
 function Rest() {
-  const places = usePlaces(); const bots = useBots(); const look = useCast();
-  return <Screen bar={<Bar title="More" />}><nav className="crewline" aria-label="Bots">{bots?.map((b) => <a key={b.id} {...link(`/bots/${E(b.id)}`)}><Head look={look(`bot:${b.id}`)} mood={b.state === 'on' ? 'look' : 'off'} size={84} late={late(b.id)} /><span>{b.name}</span></a>)}</nav><div className="list places">{places.map(([I, l, h, to, bad]) => <a key={to} className="row" {...link(to)}><I size={27} strokeWidth={1.7} /><span className="mid"><b>{l}</b><span className="sm muted" data-bad={bad || undefined}>{h}</span></span><ChevronRight size={20} className="muted" /></a>)}</div><TheMac /></Screen>;
+  const wide = useWide(); const places = usePlaces(); const bots = useBots(); const look = useCast();
+  return <Screen bar={<Bar title={wide ? 'Overview' : 'More'} />}><nav className="crewline" aria-label="Bots">{bots?.map((b) => <a key={b.id} {...link(`/bots/${E(b.id)}`)}><Head look={look(`bot:${b.id}`)} mood={b.state === 'on' ? 'look' : 'off'} size={84} late={late(b.id)} /><span>{b.name}</span></a>)}</nav>{!wide && <div className="list places">{places.map(([I, l, h, to, bad]) => <a key={to} className="row" {...link(to)}><I size={27} strokeWidth={1.7} /><span className="mid"><b>{l}</b><span className="sm muted" data-bad={bad || undefined}>{h}</span></span><ChevronRight size={20} className="muted" /></a>)}</div>}<TheMac /></Screen>;
 }
 
 /** The head of whoever this chat is with, in the state that chat is in. */

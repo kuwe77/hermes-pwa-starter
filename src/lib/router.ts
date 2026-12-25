@@ -21,7 +21,11 @@ export function fromAlert(url: string, talking: string): { go: string } | { stay
 }
 /** A phone turned sideways can cross this line, and the CSS changes layout at the same moment. */
 const WIDE = '(min-width: 900px)';
-export const useWide = () => useSyncExternalStore((f) => { const q = matchMedia(WIDE); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, () => matchMedia(WIDE).matches, () => matchMedia(WIDE).matches);
+const useMedia = (want: string) => useSyncExternalStore((f) => { const q = matchMedia(want); q.addEventListener('change', f); return () => q.removeEventListener('change', f); }, () => matchMedia(want).matches, () => matchMedia(want).matches);
+export const isWide = () => matchMedia(WIDE).matches;
+export const useWide = () => useMedia(WIDE);
+/** Room for one more column beside an open chat. `full`: the design already has one there. */
+export const useRoomy = (full = false) => useMedia(`(min-width: ${full ? 1800 : 1400}px)`);
 /** What the keyboard leaves visible. Null while they are zoomed in: that also shrinks the visual viewport, and the app must not shrink with it. */
 /** On the Home Screen, iOS sometimes measures the page without the strip behind the clock, which leaves a gap under the tabs. The real screen height is then the honest one. */
 export function screenRoom(w: { iosApp: boolean; width: number; height: number; screenW: number; screenH: number }): number {

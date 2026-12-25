@@ -325,6 +325,25 @@ dialog.sheet > .toasts { padding: 0; } @media (max-width: 899px) { dialog.sheet 
   /* Nothing may peek out between the answer bar and the tabs. */
   .screen:has(.dock) > .scroll { mask-image: linear-gradient(#0000 0, #000 16px, #000 calc(100% - var(--clear) - 2px), #0000 calc(100% - var(--clear) - 2px)); }
 }
+/* ---- what a big screen adds, in every design ---- */
+.filebar .chips { margin: 12px calc(var(--gut) * -1) 6px; } .tinfo-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+@media (hover: hover) and (pointer: fine) { .camrow { display: none; } .sheet .row.camrow + .row::before { inset-inline: 4px; } }
+kbd { font: 600 0.75rem/1 var(--font); color: var(--muted); background: var(--fill); border-radius: 6px; padding: 4px 6px; min-width: 21px; text-align: center; display: inline-block; }
+dialog.sheet.jump { width: min(620px, 100% - 32px); margin: 12vh auto auto; border-radius: 22px; } dialog.sheet.jump[open] { grid-template-rows: auto minmax(0, 1fr) auto; max-height: min(66vh, 620px); animation-duration: 160ms; }
+.sheet.jump > .jumpbox { display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--rule); } .jumpbox svg { flex: none; color: var(--muted); } .jumpbox input { flex: 1; min-width: 0; height: 58px; border: 0; outline: 0; background: none; font-size: 1.0625rem; } .jumpbox input::placeholder { color: var(--muted); opacity: 1; }
+.sheet.jump > .scroll { padding: 4px 8px 8px; } .jumphead { font-size: 0.8125rem; font-weight: 640; color: var(--muted); padding: 12px 12px 5px; } .jumpto { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 5px 12px; border-radius: 12px; cursor: pointer; } .jumpto[aria-selected='true'] { background: var(--accent-soft); } .jumpicon { flex: none; width: 30px; display: grid; place-items: center; } .jumpto > .clip:nth-child(2) { flex: 1; } .jumpto > .sm { flex: none; max-width: 42%; } .jumpnone { padding: 22px 12px; }
+.jumpfoot { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 20px 12px; border-top: 1px solid var(--rule); font-size: 0.8125rem; } .jumpfoot kbd { margin-right: 4px; }
+.dropit { position: absolute; z-index: 6; inset: 10px; display: grid; place-items: center; border-radius: 22px; border: 2px dashed var(--accent); background: color-mix(in oklab, var(--ground) 88%, transparent); font-size: var(--t-lg); pointer-events: none; }
+@media (min-width: 1400px) {
+  .chat[data-side] { --beside: 332px; grid-template-columns: minmax(0, 1fr) var(--beside); } .chat[data-side] > .bar, .chat[data-side] > .feed { grid-column: 1; } .chat[data-side] :is(.compose, .pastbar), .chat[data-side] > .compose { right: calc(var(--beside) + 10px); }
+  .tinfo { grid-area: 1 / 2 / span 2; min-height: 0; padding: 20px 20px 28px; border-left: 1px solid var(--rule); background: var(--veil); } .tinfo .list { background: none; box-shadow: none; border-radius: 0; } .tinfo .row { padding-inline: 0; min-height: 48px; padding-block: 8px; } .tinfo .row + .row::before { inset-inline: 0; } .tinfo h2, .tinfo h3 { font-size: 0.9375rem; font-weight: 650; margin: 0 0 8px; } .tinfo .headline h2 { margin: 0 0 8px; font-size: 0.9375rem; } .tinfo .mid.clip { display: block; }
+  .peek { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .peek .tile { border-radius: 12px; } .peek + .list { margin-top: 6px; }
+}
+@media (min-width: 1500px) {
+  .screen[data-lay='rows'] .col { max-width: 960px; } .screen[data-lay='files'] .col { max-width: 1480px; } .screen:is([data-lay='flow'], [data-lay='dash']) .col { max-width: 1180px; }
+  .screen[data-lay='flow'] .col { columns: 2; column-gap: 40px; } .screen[data-lay='flow'] .col > .sect { break-inside: avoid; margin: 0 0 30px; }
+  .screen[data-lay='dash'] .col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; } .screen[data-lay='dash'] .col > :not(.sect) { grid-column: 1 / -1; }
+}
 /* ---- choosing a design ---- */
 .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 16px 14px; padding-top: 4px; } .look { display: grid; gap: 9px; align-content: start; border-radius: 16px; } .look > span { display: grid; gap: 1px; padding: 0 3px; } .look b { font-weight: 660; } .look .sm { line-height: 1.3; }
 .mini { display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 16px; } .look[aria-pressed='true'] .mini { outline: 3px solid var(--accent); outline-offset: 3px; }

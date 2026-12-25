@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Archive, BellOff, ChevronRight, Lock, NotebookPen, Phone, Pin, Plus, Search } from 'lucide-react';
 import type { Card, Topic } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { go, link, usePath } from '../lib/router.ts';
+import { jump } from '../lib/jump.ts';
+import { go, isWide, link, usePath } from '../lib/router.ts';
 import { attempt, useApp } from '../lib/store.ts';
 import { when } from '../lib/time.ts';
 import { CardView } from '../ui/CardView.tsx';
@@ -22,9 +23,10 @@ export const Signs = ({ t }: { t: Topic }) => <>{t.lockedTo && <Lock size={14} c
 export function useAsks() { const open = useApp((s) => s.open); const all = [...(open ?? [])].sort((a, b) => Number(!!a.test) - Number(!!b.test) || Number(asks(b)) - Number(asks(a)) || b.createdAt - a.createdAt); return { ready: !!open, live: open?.find((c) => c.state === 'open' && asks(c)), all }; }
 /** The buttons at the top of the home page, the same in every design. */
 export function HomeKeys({ call = true }: { call?: boolean }) {
-  const [make, setMake] = useState(false); const to = useApp((s) => front(s.topics)?.id);
-  return <><DesignKey /><button className="ib" aria-label="Search" onClick={() => go('/search')}><Search size={23} /></button><button className="ib" aria-label="New chat" onClick={() => setMake(true)}><Plus size={25} /></button>{call && to && <button className="ib" aria-label="Call Hermes" onClick={() => go(`/call/${encodeURIComponent(to)}`)}><Phone size={22} /></button>}{make && <NewChat onClose={() => setMake(false)} />}</>;
+  return <><DesignKey /><button className="ib" aria-label="Search" onClick={() => (isWide() ? jump() : go('/search'))}><Search size={23} /></button><NewKey />{call && <CallKey />}</>;
 }
+export function NewKey() { const [make, setMake] = useState(false); return <><button className="ib" aria-label="New chat" onClick={() => setMake(true)}><Plus size={25} /></button>{make && <NewChat onClose={() => setMake(false)} />}</>; }
+export function CallKey() { const to = useApp((s) => front(s.topics)?.id); return to ? <button className="ib" aria-label="Call Hermes" onClick={() => go(`/call/${encodeURIComponent(to)}`)}><Phone size={22} /></button> : null; }
 /** Nothing to list yet: no Telegram, and no chat started here. */
 export function FirstChat({ mark }: { mark?: boolean }) { const [make, setMake] = useState(false); return <><Empty mark={mark} title="No chats yet" action={<button className="btn" data-v="primary" onClick={() => setMake(true)}>Start a chat</button>}>Start one here and Hermes answers in it.</Empty>{make && <NewChat onClose={() => setMake(false)} />}</>; }
 export function NewChat({ onClose }: { onClose: () => void }) {
@@ -35,7 +37,7 @@ function TopicRow({ t }: { t: Topic }) {
   const pulse = useApp((s) => s.pulses[t.id] ?? 0); const path = usePath(); const to = topicTo(t.id); const text = useSays(t);
   // Quiet is the normal state, so an idle row draws nothing.
   const line = t.turn === 'working' || t.turn === 'queued' ? 'working' : t.turn === 'waiting' ? 'waiting' : 'idle';
-  return <a className="topic" data-unread={t.unread > 0 || undefined} aria-current={path.startsWith(to) ? 'page' : undefined} {...link(to)}><Mark id={t.id} name={t.name} /><span className="mid"><span className="ln"><span className="name clip">{t.name}</span><time>{t.last ? when(t.last.at) : ''}</time></span><span className="ln"><span className="text clip" style={t.turn === 'waiting' ? { color: 'var(--ask-ink)', fontWeight: 620 } : t.turn !== 'idle' ? { color: 'var(--accent-ink)', fontWeight: 580 } : undefined}>{text}</span><span className="side">{line !== 'idle' && <Wave state={line} pulse={pulse} />}<Signs t={t} />{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{t.unread > 99 ? '99+' : t.unread}</span>}</span></span></span></a>;
+  return <a className="topic" data-stop="" data-unread={t.unread > 0 || undefined} aria-current={path.startsWith(to) ? 'page' : undefined} {...link(to)}><Mark id={t.id} name={t.name} /><span className="mid"><span className="ln"><span className="name clip">{t.name}</span><time>{t.last ? when(t.last.at) : ''}</time></span><span className="ln"><span className="text clip" style={t.turn === 'waiting' ? { color: 'var(--ask-ink)', fontWeight: 620 } : t.turn !== 'idle' ? { color: 'var(--accent-ink)', fontWeight: 580 } : undefined}>{text}</span><span className="side">{line !== 'idle' && <Wave state={line} pulse={pulse} />}<Signs t={t} />{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{t.unread > 99 ? '99+' : t.unread}</span>}</span></span></span></a>;
 }
 /** Chats made here that they put away. Nothing shows until there is one. */
 export function PutAway({ n }: { n: number }) {
@@ -51,7 +53,7 @@ export function TopicList() {
   return <section className="screen"><header className="bar" data-root=""><h1>Hermes</h1><HomeKeys /></header>
     <div className="scroll"><div className="home">
       {n > 0 && <>{live && <CardView key={live.id} card={live} showTopic />}{(next.length > 0 || n > 1) && <div className="asks">{next.map((c) => <a key={c.id} className="row" {...link(`/inbox?card=${encodeURIComponent(c.id)}`)}><span className="mid"><b className="clip">{c.title}</b><span className="sm clip">{[c.topicId && names.get(c.topicId), when(c.createdAt)].filter(Boolean).join(', ')}</span></span><ChevronRight size={18} /></a>)}{n > next.length + (live ? 1 : 0) && <a className="all" {...link('/inbox')}><span>See everything waiting on you</span><span className="count">{n}</span></a>}</div>}</>}
-      <nav className="pane" aria-label="Topics">{!topics ? <div style={{ padding: 16 }}><Skeleton rows={9} /></div> : topics.length ? topics.map((t) => <TopicRow key={t.id} t={t} />) : <FirstChat mark />}</nav>{topics && <PutAway n={topics.length} />}
+      <nav className="pane" aria-label="Topics" data-walk="">{!topics ? <div style={{ padding: 16 }}><Skeleton rows={9} /></div> : topics.length ? topics.map((t) => <TopicRow key={t.id} t={t} />) : <FirstChat mark />}</nav>{topics && <PutAway n={topics.length} />}
     </div></div>
   </section>;
 }
