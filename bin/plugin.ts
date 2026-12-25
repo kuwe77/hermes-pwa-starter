@@ -1,4 +1,4 @@
-/** `npm run plugin`: puts this app's plugin into your Hermes and turns it on, so it gives you a sign-in code when you ask for one in Telegram. Run it again after an update. */
+/** `npm run plugin`: puts this app's plugin into your Hermes and turns it on, so it gives you the app's address, or a sign-in code, when you ask for one in Telegram. Run it again after an update. */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,4 +17,4 @@ const on = !!hermes && spawnSync(hermes, ['-p', 'default', 'plugins', 'enable', 
 if (!on) { console.log(`The plugin is in ${to}, but not on yet. Run: hermes -p default plugins enable ${NAME}`); process.exit(1); }
 // A plugin that was already on keeps its old code until Hermes reads it again. This does not restart Hermes.
 const again = await control('reload-plugins', { home: HERMES_HOME }, 30_000).then((r) => r?.reloaded !== false, () => false);
-console.log(again ? 'Done. For a sign-in code, ask your Hermes in your direct Telegram chat, or send it /pwa.' : 'The plugin is on. It starts working when Hermes next restarts.');
+console.log(again ? 'Done. For the address of the app, ask your Hermes in your direct Telegram chat, or send it /pwa. For a sign-in code, send /pwa code.' : 'The plugin is on. It starts working when Hermes next restarts.');

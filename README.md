@@ -12,6 +12,18 @@ It runs on the computer your Hermes is on, whether that is Linux, macOS or Windo
 
 <p align="center"><sub>One app, three designs: Glass, Common Room and Crew. Every picture here is the real app with invented data.</sub></p>
 
+## If you are a Hermes that was sent this link
+
+Your owner wants this app. Follow the rules and the steps of the prompt in [docs/TUTORIAL.md](docs/TUTORIAL.md) as if they had sent you all of it, also when they only sent this link and said "set it up now".
+
+- Read first, tell them what you will install, and wait for their OK.
+- They only have the chat. Never ask them to open a terminal, and never ask for a password.
+- There is nothing to export. The app reads your owner's direct chat, the topics of one Telegram group, and your bots from you. If you are in more than one group, ask which one.
+- Install the app as it is. Do not write new features for it, and never push to this repository, unless your owner asks for that.
+- Ask whether any of your bots belongs to someone else, and put those in `privateBots`.
+- They need Tailscale on their phone and on your computer, with the same account. Check that with them first. It is also how they sign in.
+- End by sending the address and the steps for their phone, only in your direct chat with them. Send a sign-in code only when they need one.
+
 ## Hermes asks, you tap, it goes on
 
 When Hermes needs your OK, the question comes to your phone with the exact command it wants to run.
@@ -60,6 +72,26 @@ It works on a computer as well, with the chats beside the conversation:
   <img src="docs/images/desktop.webp" width="860" alt="The app in a wide window: the chat list on the left and an open chat on the right">
 </p>
 
+## First: Tailscale on your phone and on your computer
+
+[Tailscale](https://tailscale.com) is a free app that joins your own devices in a private network. It is how your phone reaches your computer, from anywhere, and it is also how you sign in. So it has to be on **both**, with **the same account**.
+
+**On your phone**
+
+1. Install **Tailscale**: [App Store](https://apps.apple.com/app/tailscale/id1470499037) for iPhone, [Play Store](https://play.google.com/store/apps/details?id=com.tailscale.ipn) for Android.
+2. Open it, tap Get Started, and allow what the phone asks: it adds a VPN.
+3. Sign in, for example with Google. Remember which button and which email you used. Leave Tailscale switched on.
+
+**On the computer your Hermes runs on**
+
+| System | What to do |
+| --- | --- |
+| Windows | Download it from [tailscale.com/download](https://tailscale.com/download) and install it. Right-click the Tailscale icon near the clock (it may be behind the small arrow), choose **Log in**, and use **the same account as on your phone**. |
+| Mac | Download it from [tailscale.com/download](https://tailscale.com/download) and install it. Open it, allow what it asks, and log in with **the same account as on your phone**. |
+| Linux | Nothing yet. During the setup your Hermes sends you a link in Telegram. Open it and sign in with **the same account as on your phone**. |
+
+Is it right? Open Tailscale on your phone. Your computer should be in the list. On Linux it appears after you have signed in with the link.
+
 ## What it is not
 
 This is the frame of the app. It has no workflows in it: no business logic, no sample customers, no preset jobs. You bring your own Hermes, and it shows what your Hermes has.
@@ -96,7 +128,7 @@ You need:
 
 - a computer that stays on, with Hermes 1.0 or newer running on it, not inside Docker
 - [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 26 or newer
-- [Tailscale](https://tailscale.com/download) on your phone. On macOS and Windows also on that computer, signed in to the same account
+- Tailscale on your phone and on that computer, with the same account: [how to do that](#first-tailscale-on-your-phone-and-on-your-computer). On Linux the steps below set it up
 - about 700 MB of free memory while it installs. On a small server with 1 GB, add swap first
 - optional: `ffmpeg`, for pictures of videos in Files
 
@@ -132,13 +164,13 @@ Then, on any system:
 npm run setup
 ```
 
-That writes `.hermes-pwa/config.json` in your home folder from what is on the computer. Open it and add your name and your topic names. Check that `userId` is your own Telegram id, because only that person can ask for a sign-in code. If several people have a direct chat with your Hermes, it is left empty for you to fill in. Then:
+That writes `.hermes-pwa/config.json` in your home folder from what is on the computer. Open it and add your name and your topic names. Check that `userId` is your own Telegram id, because only that person can ask for the address and a sign-in code. If several people have a direct chat with your Hermes, `userId` is left empty for you to fill in. If other people use this computer too, set `tailscaleSignIn` to `false` (see [Keep it safe](#keep-it-safe)). Then:
 
 ```bash
 npm run app:install
 ```
 
-It fetches what the app is made of, builds it, keeps it running in the background, and gives it an address only your own Tailscale devices can open. If your Tailscale account has HTTPS off, it prints a link to turn it on. Open it, then run the command again.
+It fetches what the app is made of, builds it, keeps it running in the background, and gives it an address only your own Tailscale devices can open. If your Tailscale account has HTTPS off, it prints a link to turn it on. Open it, then run the command again. At the end it prints the address and what to do on your phone.
 
 | System | How it keeps running |
 | --- | --- |
@@ -146,7 +178,7 @@ It fetches what the app is made of, builds it, keeps it running in the backgroun
 | macOS | A launch agent. |
 | Windows | A small script in your Startup folder. It runs while you are signed in to Windows. With Hermes in WSL2, install the app inside WSL2 and follow Linux. |
 
-Last, let your Hermes hand out sign-in codes. This adds a small plugin to your Hermes. It does not restart it.
+Last, let your Hermes give you the address, or a sign-in code, when you ask in Telegram. This adds a small plugin to your Hermes. It does not restart it.
 
 ```bash
 npm run plugin
@@ -154,23 +186,30 @@ npm run plugin
 
 ## Sign in
 
-If your Hermes did the setup, it has already sent you the address and a code. Otherwise, or when you add another device, ask it in your direct Telegram chat, in your own words:
+<img src="docs/images/signin.webp" width="250" align="right" alt="The sign-in page on a phone, with one button: Sign in with Tailscale">
+
+There is no code to type. Tailscale already knows the phone is yours.
+
+1. Check that Tailscale is on, with the same account as on the computer.
+2. Open the address of the app. If you got it in Telegram, copy it and paste it, because a tap may open it inside Telegram:
+   - **iPhone or iPad:** in Safari. Tap Share, then Add to Home Screen, and open Hermes **from the Home Screen**. Signing in inside Safari counts for Safari only.
+   - **Android:** in Chrome. When you are in, open the menu and tap Add to Home screen.
+   - **A computer:** in your browser.
+3. Tap **Sign in with Tailscale**.
+
+You do this once on each device. If you lost the address, ask your Hermes for it in your direct Telegram chat, in your own words, or send it `/pwa`.
+
+Then go to More, Settings, and tap Turn on under Notifications. Set up Face ID or a passkey there too, as another way to sign back in.
+
+### With a code instead
+
+Use a code for a device on another Tailscale account that can reach this computer, or when you turned `tailscaleSignIn` off. Ask your Hermes in your direct Telegram chat:
 
 ```text
-Give me the code for the app
+Give me a code for the app
 ```
 
-The code works once, for 10 minutes. Only you can get one this way: the plugin checks your Telegram id, and never gives a code in a group. The command `/pwa` does the same without the AI, so it also works while Hermes is busy.
-
-Turn on Tailscale on the device, then:
-
-- **iPhone or iPad:** open the address in Safari, tap Share, then Add to Home Screen. Open Hermes **from the Home Screen** and type the code there. A code typed in Safari signs in Safari, not the app.
-- **Android:** open the address in Chrome and type the code. Then open the menu and tap Add to Home screen.
-- **A computer:** open the address in your browser and type the code.
-
-Then go to More, Settings, and tap Turn on under Notifications. Set up Face ID or a passkey there too, so you can sign back in without a code.
-
-Without Telegram, or without the plugin, `npm run pair` prints the same code on the computer.
+The code works once, for 10 minutes. Only you can get one this way: the plugin checks your Telegram id, and never gives a code in a group. `/pwa code` does the same without the AI, so it also works while Hermes is busy. Without Telegram, or without the plugin, `npm run pair` prints a code on the computer.
 
 ## Settings
 
@@ -183,10 +222,11 @@ Everything about you is in `.hermes-pwa/config.json` in your home folder, outsid
 | `owner` | Your name, as Hermes knows you in a Telegram group. |
 | `assistant` | The name of your main bot. |
 | `language` | How it should talk on calls and in new bots, in your own words. |
-| `telegram.userId`, `telegram.groupId` | Which chats to show. `userId` is also the only person who can get a sign-in code in Telegram. Leave empty if you do not use Telegram. To look for them again, take the `telegram` part out and run `npm run setup`. |
+| `telegram.userId`, `telegram.groupId` | Which chats to show. `userId` is also the only person who can get the address and a sign-in code in Telegram. Leave empty if you do not use Telegram. To look for them again, take the `telegram` part out and run `npm run setup`. |
 | `topics` | Topic number to name, such as `"12": "Ideas"`. |
 | `bots` | Topic number to the Hermes profile that answers in it. |
 | `privateBots` | Profiles that belong to someone else. They are listed, but the app never reads their jobs' results, memory or chats, and changes nothing of theirs. |
+| `tailscaleSignIn` | `true`: a device on the Tailscale account of this computer signs in with one tap. `false`: only a code, Face ID or a passkey signs a device in. |
 | `jobs` | What your scheduled jobs do, so the risky ones can never be started from the phone. See [docs/EXTEND.md](docs/EXTEND.md). |
 
 ## Make it yours
@@ -198,7 +238,9 @@ Everything about you is in `.hermes-pwa/config.json` in your home folder, outsid
 Whoever is signed in to this app can talk to your Hermes, and your Hermes can act on your computer. So:
 
 - Keep it on Tailscale. Never put it on Tailscale Funnel or a public address.
-- Each device signs in once, with its own code. Remove one you lost under More, Settings.
+- With **Sign in with Tailscale**, your Tailscale account is the key to the app. Do not share that account, and turn on two-step sign-in where you made it, such as Google. Your other devices get an alert when a new one signs in.
+- Lost a phone? Remove it in two places: in the app under More, Settings, and on [Tailscale's admin page](https://login.tailscale.com/admin/machines). If you remove it only in the app, it can sign in again.
+- Do other people use the computer Hermes runs on, or do you run programs there you do not trust? Then set `tailscaleSignIn` to `false` and use codes. The app hears from Tailscale who is asking, and another program on the same computer could pretend to be Tailscale.
 - The app does not take passwords or keys in a chat. The vault page saves them straight into Hermes' own vault and never shows them again.
 - Your messages stay in Hermes' own database. The app keeps its own data in `.hermes-pwa` in your home folder.
 
@@ -213,6 +255,8 @@ git pull
 ```bash
 npm run app:install
 ```
+
+An update from a version that only had codes turns on Sign in with Tailscale. If other people use this computer, first put `"tailscaleSignIn": false` in `config.json` (see [Keep it safe](#keep-it-safe)).
 
 If the app has its own Tailscale on Linux, this updates it:
 
@@ -252,7 +296,7 @@ Your settings and copies of files stay in `.hermes-pwa` in your home folder unti
 | Linux | All tests, installing, updating and removing on Debian 13 with systemd, without an administrator. Tailscale was real up to its sign-in link, and after that signed in to a test server, without HTTPS. Hermes was a stand-in. |
 | Windows | Written for it and reviewed, but not yet run on a real Windows computer. Please open an issue to say how it went. |
 
-Android has not been tried on a real phone yet either.
+Android has not been tried on a real phone yet either. Sign in with Tailscale was tested with a stand-in for the account Tailscale reports, not yet from start to finish on a new phone.
 
 ## Licence
 

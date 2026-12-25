@@ -5,7 +5,7 @@ import path from 'node:path';
 
 /** The parts of `tailscale serve status --json` this needs. */
 export interface Served { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }>; TCP?: Record<string, unknown>; AllowFunnel?: Record<string, boolean> }
-export interface Installed { app: string; port: number; https: number }
+export interface Installed { app: string; port: number; https: number; login?: string }
 
 /** Reads the address the way the app does. Throws words a person can act on. */
 export function address(origin: string): { origin: string; https: number } {

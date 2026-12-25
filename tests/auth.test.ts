@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,10 +20,10 @@ const SITE = 'https://mac.example.ts.net:8447';
 const LOCAL = 'http://localhost:9140';
 const MIN = 60_000;
 
-function setup() {
+function setup(login = 'sam@example.com') {
   const db = openStore(':memory:');
-  let t = 1_800_000_000_000; const audits: string[] = [];
-  const auth = createAuth(db, (_d, a, detail) => { audits.push(`${a} ${detail ?? ''}`); }, { now: () => t });
+  let t = 1_800_000_000_000; const audits: string[] = []; const joined: string[] = [];
+  const auth = createAuth(db, (_d, a, detail) => { audits.push(`${a} ${detail ?? ''}`); }, { now: () => t, login, joined: (n) => joined.push(n) });
   const app = new Hono<Env>();
   app.onError((e, c) => (e instanceof HttpError ? c.json({ error: e.message, code: e.code }, e.status as 400) : c.json({ error: String(e), code: 'internal' }, 500)));
   auth.register(app);
@@ -37,7 +38,7 @@ function setup() {
     return { r, status: r.status, set, cookie: set?.split(';')[0], json: r.headers.get('content-type')?.includes('json') ? await r.json() as any : null };
   };
   const pair = async (name = 'iPhone', site = SITE) => (await call('POST', '/api/auth/pair', { site, json: { code: newPairingCode(db, t), name } })).cookie!;
-  return { db, auth, call, pair, audits, now: () => t, advance(ms: number) { t += ms; } };
+  return { db, auth, call, pair, audits, joined, now: () => t, advance(ms: number) { t += ms; } };
 }
 
 test('pairing sets a hardened cookie and stores only its hash', async () => {
@@ -103,7 +104,7 @@ test('no session, no entry; the tailnet header is only a hint', async () => {
   assert.equal((await x.call('GET', '/api/me', { headers })).json.code, 'signed_out');
   assert.equal((await x.call('GET', '/api/devices')).status, 401);
   assert.equal((await x.call('GET', '/api/me', { cookie: 'hermes_pwa=guess' })).status, 401);
-  assert.deepEqual((await x.call('GET', '/api/auth/state', { headers })).json, { signedIn: false, passkeys: false, tailnetUser: true });
+  assert.deepEqual((await x.call('GET', '/api/auth/state', { headers })).json, { signedIn: false, passkeys: false, tailscale: 'other' });
 });
 
 test('localhost gets a cookie without Secure', async () => {
@@ -218,4 +219,38 @@ test('a passkey can be added, sign in, confirm, and die with its device', async 
   const backId = (await x.call('GET', '/api/me', { cookie: back.cookie })).json.id;
   await x.call('DELETE', `/api/devices/${backId}`, { cookie: login.cookie });
   assert.equal((await verify(key.get(await ask(), SITE))).json.code, 'unknown_passkey', 'removing the device drops it');
+});
+
+const as = (who: string) => ({ headers: { 'tailscale-user-login': who }, json: { name: 'iPhone' } });
+test('the Tailscale account of the computer signs in with one tap, and the other devices hear of it once', async () => {
+  const x = setup();
+  assert.equal((await x.call('GET', '/api/auth/state', { headers: { 'tailscale-user-login': 'sam@example.com' } })).json.tailscale, 'owner');
+  const p = await x.call('POST', '/api/auth/tailscale', as('sam@example.com')); assert.deepEqual([p.status, p.json], [200, { ok: true }]);
+  for (const part of [/HttpOnly/, /Secure/, /SameSite=Strict/]) assert.match(p.set!, part);
+  assert.equal((await x.call('GET', '/api/me', { cookie: p.cookie })).json.name, 'iPhone'); assert.deepEqual(x.joined, ['iPhone']);
+  const again = await x.call('POST', '/api/auth/tailscale', { ...as('sam@example.com'), cookie: p.cookie }); assert.equal(again.status, 200); assert.equal(again.cookie, undefined, 'the same device, not a second one'); assert.equal(x.joined.length, 1);
+});
+test('nobody else gets in that way: another account, a shared or tagged device, another address, another site', async () => {
+  const x = setup(); const no = async (o: Parameters<typeof x.call>[2], code: string) => { const r = await x.call('POST', '/api/auth/tailscale', o); assert.deepEqual([r.status, r.json.code, r.set], [403, code, null]); };
+  for (const who of ['eve@example.com', 'SAM@example.com', 'sam@example.com, eve@example.com', 'sam@example.co', '']) await no(as(who), 'other_account');
+  await no({ json: {} }, 'other_account'); await no({ ...as('sam@example.com'), site: LOCAL }, 'bad_origin');
+  for (const origin of ['http://localhost:5199', LOCAL, 'https://mac.example.ts.net', 'https://evil.example', null]) await no({ ...as('sam@example.com'), origin }, 'bad_origin');
+  await no({ ...as('sam@example.com'), headers: { 'tailscale-user-login': 'sam@example.com', host: 'evil.example' } }, 'bad_host');
+  assert.equal((await x.call('GET', '/api/me', { headers: { 'tailscale-user-login': 'sam@example.com' } })).status, 401, 'the account alone opens nothing without signing in');
+  assert.equal((x.db.prepare('SELECT count(*) n FROM devices').get() as any).n, 0); assert.deepEqual(x.joined, []);
+});
+test('turned off, or on a computer that belongs to nobody, only a code works', async () => {
+  const x = setup(''); assert.equal((await x.call('GET', '/api/auth/state', { headers: { 'tailscale-user-login': 'sam@example.com' } })).json.tailscale, null);
+  for (const who of ['sam@example.com', '']) assert.equal((await x.call('POST', '/api/auth/tailscale', as(who))).status, 403); assert.ok(await x.pair());
+});
+test('a code still signs in a device that is on another account', async () => {
+  const x = setup(); const p = await x.call('POST', '/api/auth/pair', { ...as('eve@example.com'), json: { code: newPairingCode(x.db, x.now()) } }); assert.equal(p.status, 200);
+});
+test('the settings decide: the account is the one the installer wrote down, unless it was turned off', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hpwa-login-')); const env = { ...process.env, HERMES_PWA_DATA: dir }; delete (env as any).HERMES_PWA_CONFIG;
+  const read = () => execFileSync(process.execPath, ['-e', `import(${JSON.stringify(new URL('../server/config.ts', import.meta.url).href)}).then((m)=>console.log(JSON.stringify(m.TAILSCALE_LOGIN)))`], { env, encoding: 'utf8' }).trim();
+  const w = (f: string, o: unknown) => fs.writeFileSync(path.join(dir, f), JSON.stringify(o));
+  assert.equal(read(), '""'); w('installed.json', { login: 'sam@example.com' }); assert.equal(read(), '"sam@example.com"'); w('config.json', {}); assert.equal(read(), '"sam@example.com"');
+  for (const off of [false, 'false', 0, null]) { w('config.json', { tailscaleSignIn: off }); assert.equal(read(), '""', String(off)); }
+  w('config.json', {}); w('installed.json', { app: '/x', port: 9140, https: 8447 }); assert.equal(read(), '""', 'installed before this existed'); fs.rmSync(dir, { recursive: true, force: true });
 });

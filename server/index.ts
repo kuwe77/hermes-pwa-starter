@@ -61,7 +61,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   const cards = createCards(db, bus, { opened: (c) => push.opened(c), settled: (c) => push.settled(c) });
   push.bindCards(cards);
   const files = createFiles(db);
-  const auth = createAuth(db, audit);
+  const auth = createAuth(db, audit, { joined: (name) => void push.notify({ title: 'New device signed in', body: `Not you? Sign it out under More, Settings, and remove it from Tailscale. It calls itself: ${name}`, privateBody: 'A new device signed in. Not you? Open Settings.', url: '/settings', tag: 'device', urgent: true }) });
   // Hooks carry their own signatures, so they sit in front of the device check.
   hooks.registerIngest(app, () => ctx);
   auth.register(app);

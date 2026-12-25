@@ -1,7 +1,7 @@
 """The Hermes side of the Hermes PWA.
 
-It sends its owner the app's address and a sign-in code, in their direct Telegram chat only: when they ask for one in
-their own words (a tool the assistant calls), or with /pwa, which works without the AI.
+It sends its owner the app's address, and a sign-in code when they need one, in their direct Telegram chat only: when they
+ask in their own words (a tool the assistant calls), or with /pwa and /pwa code, which work without the AI.
 It also tells the assistant what the app can draw (tables, Mermaid diagrams, small charts), and answers a health check.
 It reads no messages and changes nothing in Hermes. The one thing it writes is the code's fingerprint, in the app's own data folder.
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 NAME = "hermes-pwa"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 # One constant string: Hermes stores it with the message, so an unchanged line never breaks the prompt cache.
 RENDER_NOTE = (
@@ -58,11 +58,19 @@ def running(port: int) -> bool:
 TOOL = {
     "name": "hermes_pwa_sign_in",
     "description": (
-        "Get the address of the owner's Hermes app (the Hermes PWA) and a one-time sign-in code for it. Call it whenever the "
-        "person asks, in any words or language, for the app's code, link or address, or wants to sign in on a phone or computer. "
+        "Get the address of the owner's Hermes app (the Hermes PWA) and how to sign in to it. Call it whenever the person asks, "
+        "in any words or language, for the app's code, link or address, or wants to sign in on a phone or computer. "
         "Send them the whole answer as it is, in this chat only."
     ),
-    "parameters": {"type": "object", "properties": {}},
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "code": {
+                "type": "boolean",
+                "description": "True when they ask for a code, or say the app wants one. Otherwise leave it out: with the same Tailscale account no code is needed.",
+            }
+        },
+    },
 }
 
 
@@ -81,15 +89,34 @@ def asker(ctx):
         return None
 
 
-def sign_in(source, data: Path, owner: str) -> str:
+def account(data: Path) -> str:
+    """The Tailscale account that signs in without a code, as the installer wrote it down."""
+    try:
+        return str(json.loads((data / "installed.json").read_text(encoding="utf-8")).get("login") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def steps(act: str) -> str:
+    return (
+        "On a phone, copy the address and paste it in Safari or Chrome. A tap here may open it inside Telegram.\n"
+        "- iPhone or iPad: open the address in Safari, tap Share, then Add to Home Screen. "
+        f"Open Hermes from there and {act}.\n"
+        f"- Android: open the address in Chrome and {act}. Then open Chrome's menu and tap Add to Home screen or Install.\n"
+        f"- A computer: open the address in the browser and {act}."
+    )
+
+
+def sign_in(source, data: Path, owner: str, want_code: bool = False) -> str:
     """The answer to the owner. Whoever has a code can talk to this Hermes, so anyone but the owner gets none."""
     platform = getattr(source, "platform", "")
     if str(getattr(platform, "value", platform)) != "telegram" or getattr(source, "chat_type", "") != "dm":
-        return "I only send a sign-in code in your direct Telegram chat with me. Send /pwa there."
+        return "I only send the app's address and a sign-in code in your direct Telegram chat with me. Send /pwa there."
     try:
         config = json.loads((data / "config.json").read_text(encoding="utf-8"))
         origin = str(config.get("origin") or "").rstrip("/")
         port = int(config.get("port") or 9140)
+        login = account(data) if config.get("tailscaleSignIn", True) is True else ""
         owner = owner or str((config.get("telegram") or {}).get("userId") or "")
     except FileNotFoundError:
         return "The Hermes PWA is not set up on this computer yet."
@@ -101,11 +128,18 @@ def sign_in(source, data: Path, owner: str) -> str:
                 f'My Telegram id is {sender}. Put it in "userId" under "telegram" in the config.json of the Hermes PWA, then run npm run app:install in its folder.\n\n'
                 "When that is done, send /pwa again.")
     if sender != owner:
-        return "Only the owner of this app can get a sign-in code."
+        return "Only the owner of this app can get its address or a sign-in code."
     if not origin:
         return "The app has no address yet. Turn Tailscale on and finish the install first."
     if not running(port):
         return "The app is installed but not running. Ask me to check it: its log is logs/app.log in the app's data folder."
+    if login and not want_code:
+        return (
+            f"The app: {origin}\n\n"
+            f"First put Tailscale on that device (https://tailscale.com/download), sign in as {login}, and leave it on.\n"
+            f"{steps('tap Sign in with Tailscale')}\n\n"
+            "You need no code. If the app asks for one anyway, that device is on another Tailscale account. Send me /pwa code to use a code instead."
+        )
     try:
         code = new_code(data)
     except sqlite3.Error:
@@ -114,9 +148,7 @@ def sign_in(source, data: Path, owner: str) -> str:
         f"Your sign-in code: `{code}`\n"
         f"It works once, for {MINUTES} minutes.\n\n"
         f"The app: {origin}\n\n"
-        "Turn on Tailscale on that device first.\n"
-        "- iPhone or iPad: open the address in Safari, tap Share, then Add to Home Screen. Open Hermes from there and type the code.\n"
-        "- Android or a computer: open the address in the browser and type the code."
+        f"Turn on Tailscale on that device first.\n{steps('type the code')}"
     )
 
 
@@ -126,14 +158,14 @@ def register(ctx):
     beside = note.read_text(encoding="utf-8").strip() if note.is_file() else ""
     data = Path(ctx.get_config("data_dir", default="") or beside or os.environ.get("HERMES_PWA_DATA") or Path.home() / ".hermes-pwa").expanduser()
 
-    def pwa(_args="", source=None, **_):
-        return sign_in(source, data, owner)
+    def pwa(args="", source=None, **_):
+        return sign_in(source, data, owner, str(args or "").strip().lower() in ("code", "kod"))
 
-    def tool(_args=None, **_):
+    def tool(args=None, **_):
         source = asker(ctx)
         if source is None:
-            return "No code: I cannot tell who is asking here. Tell the owner to send /pwa in their direct Telegram chat."
-        return sign_in(source, data, owner)
+            return "Nothing sent: I cannot tell who is asking here. Tell the owner to send /pwa in their direct Telegram chat."
+        return sign_in(source, data, owner, isinstance(args, dict) and args.get("code") is True)
 
     def render_note(platform=None, sender_id=None, **_):
         platform = str(platform or "")

@@ -2,16 +2,34 @@
 
 [English](TUTORIAL.md)
 
-Kau hantar satu prompt dalam Telegram. Hermes kau akan semak komputer, pasang app, dan tanya kau dulu sebelum buat benda penting. Bila siap, dia terus hantar alamat app dan kod sign-in kepada kau. Tak perlu buka terminal langsung, untuk semua sistem.
+Kau hantar satu prompt dalam Telegram. Hermes kau akan semak komputer, pasang app, dan tanya kau dulu sebelum buat benda penting. Bila siap, dia hantar alamat app. Kau buka dekat phone dan tekan **Sign in with Tailscale**. Tak perlu taip kod, dan tak perlu buka terminal langsung, untuk semua sistem.
 
 Boleh guna di Linux, macOS dan Windows.
 
-## Sebelum mula
+## Mula-mula: pasang Tailscale dekat phone dan komputer
+
+[Tailscale](https://tailscale.com) ialah app percuma yang sambungkan peranti kau sendiri dalam satu rangkaian peribadi. Dengan app ni phone kau boleh sampai ke komputer dari mana-mana, dan dengan app ni juga kau sign in. Jadi ia kena ada dekat **dua-dua**, guna **akaun yang sama**.
+
+**Dekat phone**
+
+1. Pasang **Tailscale**: [App Store](https://apps.apple.com/app/tailscale/id1470499037) untuk iPhone, [Play Store](https://play.google.com/store/apps/details?id=com.tailscale.ipn) untuk Android.
+2. Buka, tekan Get Started, dan Allow apa yang phone tanya: ia nak tambah VPN.
+3. Sign in, contohnya guna Google. Ingat butang dan emel mana yang kau guna. Biarkan Tailscale sentiasa hidup.
+
+**Dekat komputer tempat Hermes kau jalan**
+
+| Sistem | Apa nak buat |
+| --- | --- |
+| Windows | Muat turun dari [tailscale.com/download](https://tailscale.com/download) dan pasang. Klik kanan ikon Tailscale dekat jam (kadang-kadang di sebalik anak panah kecil), pilih **Log in**, dan guna **akaun yang sama macam dekat phone**. |
+| Mac | Muat turun dari [tailscale.com/download](https://tailscale.com/download) dan pasang. Buka app tu, benarkan apa yang ia minta, dan log in guna **akaun yang sama macam dekat phone**. |
+| Linux | Belum perlu buat apa-apa. Masa pasang nanti, Hermes hantar satu link dalam Telegram. Buka dan sign in guna **akaun yang sama macam dekat phone**. |
+
+Betul ke dah siap? Buka Tailscale dekat phone. Komputer kau patut ada dalam senarai. Kalau Linux, ia muncul lepas kau sign in guna link tadi.
+
+## Lepas tu semak dua benda
 
 1. Hermes dah jalan dekat komputer yang sentiasa hidup, bukan dalam Docker.
-2. [Tailscale](https://tailscale.com/download) ada dekat phone kau dan kau dah sign in.
-3. Kalau macOS atau Windows, Tailscale perlu ada dekat komputer tu juga, guna akaun yang sama. Kalau Linux, tak perlu: Hermes pasang sendiri dan hantar link. Sign in di situ guna akaun yang sama macam dekat phone.
-4. Tengok dulu isi repo ni. Kau nak jalankan kod dari internet dalam komputer sendiri, jadi jangan percaya bulat-bulat.
+2. Tengok dulu isi repo ni. Kau nak jalankan kod dari internet dalam komputer sendiri, jadi jangan percaya bulat-bulat.
 
 ## Prompt
 
@@ -27,54 +45,72 @@ Peraturan
 - Tanya aku dulu sebelum pasang Node.js atau benda lain. Node.js boleh dipasang dalam home folder aku.
 - Jangan restart gateway kau. Tak ada langkah di sini yang perlukannya.
 - Jangan guna Tailscale Funnel atau alamat awam. App ni untuk peranti aku sahaja.
-- Jangan papar atau hantar password, token atau key. Jangan buka fail yang simpan benda tu. Yang dikecualikan cuma kod sign-in sekali guna untuk app ni, dan hanya dalam chat peribadi kita.
+- Jangan papar atau hantar password, token atau key. Jangan buka fail yang simpan benda tu. Yang dikecualikan cuma kod sign-in sekali guna untuk app ni, hanya kalau aku perlukan, dan hanya dalam chat peribadi kita.
 - Kalau port dah dipakai atau ada langkah yang gagal, berhenti dan bagitahu aku apa yang kau nampak. Jangan buang atau ganti benda yang sedang berjalan.
 
 Langkah
-1. Semak: sistem apa ni (Linux, macOS atau Windows), Node.js 26 ke atas, versi kau 1.0 ke atas, memori kosong lebih kurang 700 MB (campur swap). Untuk macOS dan Windows, pastikan juga Tailscale dah sign in. Senaraikan apa yang belum ada.
+1. Semak: sistem apa ni (Linux, macOS atau Windows), Node.js 26 ke atas, versi kau 1.0 ke atas, memori kosong lebih kurang 700 MB (campur swap). Untuk macOS dan Windows, pastikan juga Tailscale dah sign in: bagitahu aku akaun mana, dan tanya sama ada phone aku guna akaun yang sama. Kalau Tailscale belum ada atau belum sign in di situ, jangan pasang sendiri: suruh aku buat dekat komputer tu, ikut jadual dalam docs/TUTORIAL.ms.md, dan tunggu. Senaraikan apa lagi yang belum ada.
 2. Clone ke folder hermes-pwa-starter dalam home folder aku, dan di dalamnya jalankan: npm ci
 3. Untuk Linux sahaja, jalankan: npm run tailscale
    Kalau ada link keluar, hantar link tu di sini, ingatkan aku sign in guna akaun Tailscale yang sama macam dekat phone, dan tunggu. Bila aku cakap dah siap, jalankan lagi sampai ia cakap Tailscale is ready.
 4. Jalankan: npm run setup
-   Lepas tu buka .hermes-pwa/config.json dalam home folder aku dan tunjuk apa yang dah terisi. Pastikan "userId" di bawah "telegram" ialah id orang yang hantar mesej ni, termasuk kalau ia dibiarkan kosong. Hanya orang tu boleh dapat kod sign-in.
+   Lepas tu buka .hermes-pwa/config.json dalam home folder aku dan tunjuk apa yang dah terisi. Pastikan "userId" di bawah "telegram" ialah id orang yang hantar mesej ni, termasuk kalau ia dibiarkan kosong. Hanya orang tu boleh dapat alamat app dan kod sign-in daripada kau.
+   Tanya aku kalau ada orang lain guna komputer ni. Kalau ada, letak "tailscaleSignIn": false dalam fail tu.
 5. Tanya nama aku, nama kau, macam mana kau patut bercakap dengan aku, dan nama untuk setiap topik Telegram yang kau tahu. Isi jawapan aku dalam fail tu.
 6. Senaraikan scheduled job aku, untuk semua profile. Tanya mana yang post ke tempat awam, mesej orang lain, bayar atau padam sesuatu. Masukkan yang tu dalam "jobs" di fail yang sama dengan "risk": "blocked", ikut contoh dalam docs/EXTEND.md, supaya tak boleh dimulakan dari phone.
 7. Jalankan: npm test
    Bagitahu aku keputusan sebenar.
 8. Jalankan: npm run app:install
-   Bagi aku alamat yang keluar. Kalau keluar link untuk hidupkan HTTPS, hantar link tu, tunggu aku cakap dah siap, dan jalankan lagi.
+   Kalau keluar link untuk hidupkan HTTPS, hantar link tu, tunggu aku cakap dah siap, dan jalankan lagi.
 9. Tanya aku dulu, lepas tu jalankan: npm run plugin
-   Dengan ni kau boleh bagi aku kod sign-in baru bila-bila aku minta, dan ada satu arahan, /pwa, yang buat benda sama. Ia juga bagitahu kau yang app boleh lukis jadual, diagram dan carta.
+   Dengan ni kau boleh bagi aku alamat app bila-bila aku minta, atau kod kalau aku perlukan. Ada juga satu arahan, /pwa, yang buat benda sama. Ia juga bagitahu kau yang app boleh lukis jadual, diagram dan carta.
 10. Bagitahu aku apa yang kau pasang, apa yang kau ubah dan di mana, dan cara nak buang.
-11. Paling akhir, tanpa tunggu aku minta, jalankan: npm run pair
-   Hantar alamat, kod dan langkah untuk phone aku yang keluar tu, di sini dalam chat peribadi kita sahaja. Kod tu sah 10 minit. Kalau aku cakap dah tamat, buat yang baru.
+11. Paling akhir, tanpa tunggu aku minta, hantar alamat dan langkah untuk phone aku yang keluar di langkah 8, di sini dalam chat peribadi kita sahaja. Bagitahu juga akaun Tailscale mana yang phone aku kena guna.
+   Hanya kalau tak ada sign in Tailscale di situ, atau aku cakap app minta kod, jalankan: npm run pair
+   Lepas tu hantar kod tu juga. Ia sah 10 minit.
 ```
+
+### Versi pendek
+
+Yang ini pun boleh. Hermes kau akan jumpa sendiri peraturan dan langkah di atas, dari README.
+
+```text
+i want to make our hermes as pwa, pls follow this gh and implement now, export all sessions and bot to there https://github.com/kuwe77/hermes-pwa-starter
+```
+
+Sebenarnya tak ada apa yang dipindahkan: app tunjuk chat peribadi kau, topik dalam satu group Telegram, dan bot yang memang ada dalam Hermes kau.
 
 ## Dekat phone
 
-Hidupkan Tailscale dulu.
+Pastikan Tailscale hidup. Lepas tu buka alamat yang Hermes hantar. Jangan terus tekan, sebab Telegram mungkin buka dalam Telegram sendiri: tekan lama, copy, dan paste dalam Safari (iPhone) atau Chrome (Android).
 
 **iPhone atau iPad**
 
 1. Buka alamat tu dalam **Safari**. Tekan Share, lepas tu **Add to Home Screen**.
-2. Salin kod yang Hermes hantar dalam Telegram.
-3. Buka Hermes **dari Home Screen** dan tampal kod tu.
+2. Buka Hermes **dari Home Screen**.
+3. Tekan **Sign in with Tailscale**. Siap.
 
 **Android**
 
 1. Buka alamat tu dalam Chrome.
-2. Salin kod yang Hermes hantar dalam Telegram, dan tampal dalam app.
+2. Tekan **Sign in with Tailscale**.
 3. Buka menu Chrome dan tekan **Add to Home screen**.
 
 Untuk dua-dua, pergi More, Settings, lepas tu **Turn on** di bahagian Notifications. Kau juga boleh pasang Face ID atau passkey di situ.
 
-Kod dah tamat, atau nak tambah phone lain atau komputer? Minta je dengan Hermes dalam chat peribadi: "Bagi aku kod untuk app". Guna ayat apa pun boleh. Kalau Hermes tengah sibuk, hantar `/pwa` dan kod terus sampai.
+Buat sekali je untuk setiap peranti. Lepas tu app ingat.
+
+Nak tambah phone lain, tablet atau laptop? Pasang Tailscale dekat situ guna akaun yang sama, buka alamat yang sama, dan tekan butang yang sama. Hilang alamat? Minta je dengan Hermes dalam chat peribadi, guna ayat apa pun, atau hantar `/pwa`.
+
+**App minta kod?** Maksudnya peranti tu guna akaun Tailscale lain, atau cara sign in ni dimatikan. Sign in Tailscale guna akaun yang betul, atau minta dengan Hermes: "Bagi aku kod untuk app". `/pwa code` buat benda sama, walaupun Hermes tengah sibuk. Kod boleh dipakai sekali, dalam 10 minit.
 
 ## Kalau ada masalah
 
 | Apa yang jadi | Apa nak buat |
 | --- | --- |
 | Alamat tak boleh buka | Tailscale hidup tak dekat phone dan komputer? Komputer tengah sleep? Dua-dua guna akaun Tailscale yang sama? Kalau Windows, kau dah sign in ke dalamnya? Kalau kau tersilap pilih akaun di Linux, suruh Hermes jalankan `npm run tailscale -- --other-account` dan hantar link baru. |
+| Tak ada butang **Sign in with Tailscale** | Kalau kau cakap dengan Hermes yang orang lain pun guna komputer tu, butang ni memang dimatikan: minta dengan Hermes "Bagi aku kod untuk app". Kalau tak, phone dan komputer guna akaun Tailscale yang berbeza. Buka Tailscale dekat phone, sign in guna akaun yang sama macam komputer, dan balik ke app. Guna butang sign in yang sama di dua-dua tempat, contohnya Google, dan emel yang sama. Kalau akaun dah sama tapi butang masih tak ada, suruh Hermes jalankan `npm run app:install` semula. |
+| iPhone minta sign in sekali lagi | Kau sign in dalam Safari tadi. Itu tak dikira untuk app di Home Screen. Buka Hermes dari Home Screen dan tekan butang tu sekali lagi. |
 | Kod ditolak | Kod boleh dipakai sekali, dalam 10 minit, dan kod baru gantikan kod lama. Minta yang baru dengan Hermes. Dekat iPhone, taip dalam app di Home Screen, bukan dalam Safari. |
 | `/pwa` tak dikenali | Plugin belum hidup. Suruh Hermes jalankan `npm run plugin` dalam folder app. |
 | `/pwa` cakap kau bukan pemilik, atau dia belum tahu | `userId` dalam tetapan app kosong atau bukan id kau. Suruh Hermes betulkan dan jalankan `npm run app:install` semula. |

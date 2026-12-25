@@ -21,10 +21,12 @@ interface Own {
   topics: Record<string, string>; bots: Record<string, string>;
   /** Hermes profiles that belong to someone else: listed and counted, never opened. */
   privateBots: string[];
+  /** False: only a code or a passkey signs a device in, never the Tailscale account alone. */
+  tailscaleSignIn: boolean;
   /** What your own scheduled jobs do, by id. `blocked` ones can never be started from the app. */
   jobs: Record<string, { risk: 'safe' | 'careful' | 'blocked'; effect: string; topic?: string; direct?: boolean }>;
 }
-const DEFAULTS: Own = { origin: '', port: 9140, owner: '', assistant: 'Hermes', language: '', telegram: { userId: '', groupId: '' }, topics: {}, bots: {}, privateBots: [], jobs: {} };
+const DEFAULTS: Own = { origin: '', port: 9140, owner: '', assistant: 'Hermes', language: '', telegram: { userId: '', groupId: '' }, topics: {}, bots: {}, privateBots: [], tailscaleSignIn: true, jobs: {} };
 function own(): Own {
   const file = process.env.HERMES_PWA_CONFIG || path.join(DATA_DIR, 'config.json'); if (!fs.existsSync(file)) return DEFAULTS;
   let c: Partial<Own>; try { c = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${(e as Error).message}`); }
@@ -35,6 +37,9 @@ const mine = own();
 export const PORT = Number(process.env.HERMES_PWA_PORT || mine.port);
 /** The one address the app is installed from. Changing it orphans installs and push subscriptions. */
 export const PUBLIC_ORIGIN = (process.env.HERMES_PWA_ORIGIN || mine.origin || `http://localhost:${PORT}`).replace(/\/+$/, '');
+/** The Tailscale account this computer is signed in to. The installer writes it down each time it runs, so it follows a change of account. Empty: sign in with a code. */
+export const TAILSCALE_LOGIN = mine.tailscaleSignIn === true ? tailscaleLogin() : '';
+function tailscaleLogin(): string { try { const l = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'installed.json'), 'utf8')).login; return typeof l === 'string' ? l : ''; } catch { return ''; } }
 export const LOCAL_ORIGINS = [`http://localhost:${PORT}`, 'http://localhost:5199'];
 export const ORIGINS = new Set([PUBLIC_ORIGIN, ...LOCAL_ORIGINS]);
 /** What Hermes calls you in a Telegram group ("[Ali] hello"), and what the assistant calls you. */

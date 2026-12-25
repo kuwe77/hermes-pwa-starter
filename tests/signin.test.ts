@@ -38,8 +38,8 @@ if a.get("tool"):
     c.bound_session_env = lambda n: {"HERMES_SESSION_PLATFORM": a["platform"], "HERMES_SESSION_CHAT_TYPE": a["chat"], "HERMES_SESSION_ACTOR_ID": a["user"], "HERMES_CRON_SESSION": a.get("cron", "")}[n]
 m.register(Ctx())
 sys.stdout.reconfigure(encoding="utf-8")
-print(got["hermes_pwa_sign_in"]({}) if "tool" in a else got["pwa"]("", source=types.SimpleNamespace(platform=types.SimpleNamespace(value=a["platform"]), chat_type=a["chat"], user_id=a["user"])))`;
-const ask = (o: { platform?: string; chat?: string; user?: string; config?: object; tool?: boolean; cron?: string; child?: boolean; origin?: string } = {}) => { const r = spawnSync(python!, ['-B', '-c', PY, path.join(import.meta.dirname, '../plugin/hermes-pwa/__init__.py'), JSON.stringify({ platform: 'telegram', chat: 'dm', user: '42', config: { data_dir: data }, ...o })], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+print(got["hermes_pwa_sign_in"](a.get("args")) if "tool" in a else got["pwa"](a.get("args") or "", source=types.SimpleNamespace(platform=types.SimpleNamespace(value=a["platform"]), chat_type=a["chat"], user_id=a["user"])))`;
+const ask = (o: { platform?: string; chat?: string; user?: string; config?: object; tool?: boolean; args?: unknown; cron?: string; child?: boolean; origin?: string } = {}) => { const r = spawnSync(python!, ['-B', '-c', PY, path.join(import.meta.dirname, '../plugin/hermes-pwa/__init__.py'), JSON.stringify({ platform: 'telegram', chat: 'dm', user: '42', config: { data_dir: data }, ...o })], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
 const codeIn = (t: string) => /`([0-9A-Z]{4}-[0-9A-Z]{4})`/.exec(t)?.[1];
 
 test('/pwa in the direct chat answers with the address and a code that signs in once', { skip }, async () => {
@@ -58,6 +58,13 @@ test('asked in their own words, the owner gets the same code, and nobody else do
   own(); const said = ask({ tool: true }); assert.match(said, /https:\/\/m\.t\.ts\.net:8447/); assert.equal(await enter(codeIn(said)!), 200);
   for (const o of [{ user: '43' }, { user: '' }, { chat: 'group' }, { platform: 'discord' }, { cron: '1' }, { child: true }, { origin: 'process_notification' }]) { const t = ask({ tool: true, ...o }); assert.equal(codeIn(t), undefined, t); assert.doesNotMatch(t, /ts\.net/); }
   assert.match(ask({ tool: false }), /cannot tell who is asking/); // a Hermes that does not say who it is
+});
+test('with the same Tailscale account the answer is the address and one tap, and a code only when they want one', { skip }, async () => {
+  const note = path.join(data, 'installed.json'); fs.writeFileSync(note, JSON.stringify({ login: 'sam@example.com' })); own(); const n = () => (db.prepare('SELECT count(*) n FROM pairing').get() as { n: number }).n; const before = n();
+  for (const o of [{}, { tool: true }, { tool: true, args: { code: false } }, { args: 'please' }]) { const t = ask(o); assert.match(t, /https:\/\/m\.t\.ts\.net:8447/); assert.match(t, /tailscale\.com\/download/); assert.match(t, /sam@example\.com/); assert.match(t, /tap Sign in with Tailscale/); assert.equal(codeIn(t), undefined); } assert.equal(n(), before, 'and no code is made');
+  for (const o of [{ args: 'code' }, { args: ' Kod ' }, { tool: true, args: { code: true } }]) assert.equal(await enter(codeIn(ask(o))!), 200);
+  for (const o of [{ user: '43' }, { chat: 'group' }, { user: '43', args: 'code' }]) assert.doesNotMatch(ask(o), /ts\.net|sam@/);
+  own({ tailscaleSignIn: false }); assert.ok(codeIn(ask())); fs.rmSync(note);
 });
 test('when the app is not ready, it says so and makes nothing', { skip }, () => {
   const empty = path.join(data, 'none'); fs.mkdirSync(empty); assert.match(ask({ config: { data_dir: empty } }), /not set up/); assert.deepEqual(fs.readdirSync(empty), []);

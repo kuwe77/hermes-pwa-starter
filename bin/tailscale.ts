@@ -12,9 +12,13 @@ const flags = () => (own() ? [`--socket=${path.join(DIR, 'tailscaled.sock')}`] :
 /** The same command, for a person to type. */
 export const typed = (args: string) => [`"${tailscale() ?? 'tailscale'}"`, ...flags().map((f) => `"${f}"`), args].join(' ');
 const ask = (args: string[]) => { const bin = tailscale(); if (!bin) return null; try { return JSON.parse(execFileSync(bin, [...flags(), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true })); } catch { return null; } };
-interface State { on: boolean; name: string; link: string; approve: boolean }
+interface State { on: boolean; name: string; link: string; approve: boolean; /** The account it is signed in to. Empty for a tagged computer, which belongs to nobody. */ login: string; /** False: it runs without a network device. */ tun: boolean }
+/** Reads the account out of `tailscale status --json`. */
+export const account = (s: any): string => (s?.Self?.Tags?.length ? '' : String(s?.User?.[String(s?.Self?.UserID)]?.LoginName ?? ''));
 /** Is it signed in, under which name, and if not, the link that signs it in. Null when Tailscale does not answer. */
-export const state = (): State | null => { const s = ask(['status', '--json']); return s && { on: (s.BackendState ?? 'Running') === 'Running', name: String(s.Self?.DNSName ?? '').replace(/\.$/, ''), link: String(s.AuthURL ?? ''), approve: s.BackendState === 'NeedsMachineAuth' }; };
+export const state = (): State | null => { const s = ask(['status', '--json']); return s && { on: (s.BackendState ?? 'Running') === 'Running', name: String(s.Self?.DNSName ?? '').replace(/\.$/, ''), link: String(s.AuthURL ?? ''), approve: s.BackendState === 'NeedsMachineAuth', login: account(s), tun: s.TUN !== false }; };
+/** The account that may sign in with one tap. Without a network device Tailscale lets your other devices reach the app's own port, past Serve, so anyone there could write any name. The app's own Tailscale has that port shut (own.ts). */
+export const trusted = (s: Pick<State, 'login' | 'tun'> | null, shut: boolean) => (s && (shut || s.tun) ? s.login : '');
 /** This computer's own name on the tailnet, or nothing when Tailscale is off. */
 export const hostname = () => { const s = state(); return s?.on ? s.name : ''; };
 /** Linux: may this user open an address with the usual Tailscale? Null when it does not say. */

@@ -13,7 +13,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pwa smoke ')); const state = 
 const twin = path.join(tmp, win ? 'tailscale.exe' : 'tailscale'); try { fs.linkSync(process.execPath, twin); } catch { fs.copyFileSync(process.execPath, twin); }
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* still in use on Windows */ } });
 fs.writeFileSync(fake, `const p=require('node:path'),fs=require('node:fs');if(/^tailscale/i.test(p.basename(process.execPath))){const a=process.argv.slice(1).map((x,i)=>i?x:p.basename(x));const f=${JSON.stringify(state)};
-if(a[0]==='status')console.log('{"Self":{"DNSName":"box.tail0000.ts.net."}}');else if(a[1]==='status')console.log(fs.existsSync(f)?fs.readFileSync(f,'utf8'):'{}');else if(a.at(-1)==='off')fs.rmSync(f);
+if(a[0]==='status')console.log('{"Self":{"DNSName":"box.tail0000.ts.net.","UserID":7},"User":{"7":{"LoginName":"sam@example.com"}}}');else if(a[1]==='status')console.log(fs.existsSync(f)?fs.readFileSync(f,'utf8'):'{}');else if(a.at(-1)==='off')fs.rmSync(f);
 else{const n=a[2].split('=')[1];fs.writeFileSync(f,JSON.stringify({TCP:{[n]:{HTTPS:true}},Web:{['box.tail0000.ts.net:'+n]:{Handlers:{'/':{Proxy:a[3]}}}}}))}process.exit(0)}`);
 fs.mkdirSync(path.join(win ? path.join(process.env.LOCALAPPDATA, 'hermes') : path.join(os.homedir(), '.hermes')), { recursive: true });
 const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
@@ -29,6 +29,8 @@ const signIn = async () => { const code = /Code\s+(\S+)/.exec(run('pair'))[1]; r
 run('setup'); run('install');
 must(await get('/api/auth/state') === 200, 'the app runs'); must(await get('/') === 200, 'its page opens'); must(JSON.parse(fs.readFileSync(state, 'utf8')).Web['box.tail0000.ts.net:8447'], 'its address is open');
 must(await signIn() === 200, 'a code signs in');
+const tap = (who) => ask('POST', '/api/auth/tailscale', { host: 'box.tail0000.ts.net:8447', origin: 'https://box.tail0000.ts.net:8447', 'content-type': 'application/json', 'tailscale-user-login': who }, '{}');
+must(await tap('sam@example.com') === 200, 'the same Tailscale account signs in with one tap'); must(await tap('eve@example.com') === 403, 'another account does not');
 // As if an update changed a dependency: it has to stop the app, fetch everything again and come back.
 fs.rmSync('node_modules/.package-lock.json'); run('install'); must(fs.existsSync('node_modules/.package-lock.json'), 'it fetched them again'); must(await get('/api/auth/state') === 200, 'it runs again after an update'); must(await signIn() === 200, 'and a code still signs in');
 run('remove'); await new Promise((r) => setTimeout(r, 5000)); must(await get('/api/auth/state') === 0, 'it stays off after it is removed'); must(!fs.existsSync(state), 'its address is closed');

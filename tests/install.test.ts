@@ -8,7 +8,8 @@ import { after, test } from 'node:test';
 import { address, check, free, trouble, type Served } from '../bin/check.ts';
 import { arch, nameFor, shutAll, withoutShut } from '../bin/own.ts';
 import { plist, script, service, unit, tailscaleUnit } from '../bin/service.ts';
-import { refusal } from '../bin/tailscale.ts';
+import { how } from '../bin/how.ts';
+import { account, refusal, trusted } from '../bin/tailscale.ts';
 import { clear } from './clear.ts';
 
 const on = (map: Record<number, number>, funnel: number[] = []): Served => ({
@@ -86,4 +87,16 @@ test('Windows: a hidden script that starts the app again until its file is delet
 });
 test('when Tailscale refuses, the words say what to do', () => {
   const no = refusal('Access denied: serve config denied\nUse \'sudo tailscale serve\'', 'linux'); assert.match(no, /npm run tailscale/); assert.match(refusal('Logged out.\nLog in at: https://login.tailscale.com/a/abc', 'linux'), /not signed in.*npm run tailscale/); assert.match(refusal('Machine is not yet approved by tailnet admin.', 'linux'), /admin\/machines/); assert.doesNotMatch(no, /sudo/, 'nobody is sent to a terminal'); assert.match(refusal('Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=abc\n', 'linux'), /^ {2}https:\/\/login\.tailscale\.com\/f\/serve\?node=abc$/m); assert.match(refusal('Serve is not enabled on your tailnet', 'linux'), /MagicDNS and HTTPS/); assert.doesNotMatch(refusal('denied', 'darwin'), /operator/);
+});
+test('it knows whose Tailscale this computer is on, and that a tagged one is nobody\'s', () => {
+  const User = { 7: { LoginName: 'sam@example.com' }, 8: { LoginName: 'eve@example.com' } };
+  assert.equal(account({ Self: { UserID: 7 }, User }), 'sam@example.com'); assert.equal(account({ Self: { UserID: 7, Tags: ['tag:server'] }, User }), '');
+  for (const s of [null, {}, { Self: {} }, { Self: { UserID: 9 }, User }, { Self: { UserID: 7 } }]) assert.equal(account(s), '');
+});
+test('the steps for the phone name Tailscale first, and a code only when there is one', () => {
+  const a = how('https://m.t.ts.net:8447', 'sam@example.com'); assert.match(a, /tailscale\.com\/download[\s\S]*as sam@example\.com[\s\S]*Safari[\s\S]*Sign in with Tailscale/); assert.doesNotMatch(a, /code/i);
+  const b = how('https://m.t.ts.net:8447', '', 'K7QM4TXR'); assert.match(b, /Code {3}K7QM-4TXR/); assert.doesNotMatch(b, /Sign in with Tailscale/); assert.match(how('x', 'sam@example.com', 'K7QM4TXR'), /needs no code/);
+});
+test('one tap only where nobody can go around Tailscale Serve', () => {
+  const s = { login: 'sam@example.com', tun: true }; assert.equal(trusted(s, false), 'sam@example.com'); assert.equal(trusted({ ...s, tun: false }, false), ''); assert.equal(trusted({ ...s, tun: false }, true), 'sam@example.com', 'its own Tailscale has the port shut'); assert.equal(trusted(null, true), '');
 });

@@ -8,5 +8,6 @@
   "topics": { "12": "Ideas", "34": "Work" },
   "bots": { "34": "work-bot" },
   "privateBots": [],
+  "tailscaleSignIn": true,
   "jobs": { "ab12cd34ef56": { "risk": "blocked", "effect": "Posts to your public account." } }
 }

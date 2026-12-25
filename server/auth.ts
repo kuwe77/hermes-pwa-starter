@@ -7,7 +7,7 @@ import type { Device } from '../shared/types.ts';
 import type { Ctx, Env } from './ctx.ts';
 import { body } from './body.ts';
 import { HttpError } from './cards.ts';
-import { ORIGINS, PUBLIC_ORIGIN } from './config.ts';
+import { ORIGINS, PUBLIC_ORIGIN, TAILSCALE_LOGIN } from './config.ts';
 
 export const COOKIE = 'hermes_pwa';
 const MIN = 60_000;
@@ -42,8 +42,8 @@ function limiter(max: number, ms: number, now: () => number) {
   return { full, hit: () => { hits.push(now()); } };
 }
 
-export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: () => number } = {}) {
-  const now = deps.now ?? Date.now;
+export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: () => number; login?: string; joined?: (device: string) => void } = {}) {
+  const now = deps.now ?? Date.now; const login = deps.login ?? TAILSCALE_LOGIN;
   const cols = `d.id, d.name, d.created_at, d.last_seen_at, d.fresh_at,
     EXISTS(SELECT 1 FROM push_subs s WHERE s.device_id=d.id AND s.dead_at IS NULL) push,
     EXISTS(SELECT 1 FROM passkeys p WHERE p.device_id=d.id) owns, EXISTS(SELECT 1 FROM passkeys) any_key`;
@@ -72,6 +72,12 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
     // Other apps on this hostname differ only by port: they count as same-site and receive the same cookies, so SameSite does not stop them.
     if ((write || from === 'cross-site' || from === 'same-site') && !ORIGINS.has(c.req.header('origin') ?? '')) throw new HttpError(403, 'That request came from another site', 'bad_origin');
     return site;
+  }
+  /** Whose device is this? Tailscale Serve writes the account on every request it passes on, and takes out whatever the sender wrote there itself. It says nothing about a tagged device.
+   *  This holds because the app only listens on this computer (server/index.ts). A program already running on this computer could still write it by hand, so the README says to turn this off on a computer with several users. */
+  function tailscale(c: C, site: string): 'owner' | 'other' | null {
+    const who = c.req.header('tailscale-user-login');
+    return !login || !who || site !== PUBLIC_ORIGIN || !site.startsWith('https:') ? null : who === login ? 'owner' : 'other';
   }
   const current = (c: C): Row | null => {
     const token = getCookie(c, COOKIE);
@@ -144,10 +150,19 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
     });
 
     app.get('/api/auth/state', (c) => c.json({
-      signedIn: !!current(c), passkeys: !!q.keys.get(),
-      // A hint only: any program on this computer can send this header to the loopback port.
-      tailnetUser: !!c.req.header('tailscale-user-login'),
+      signedIn: !!current(c), passkeys: !!q.keys.get(), tailscale: tailscale(c, boundary(c)),
     }));
+
+    /** One tap for the owner of the Tailscale account this computer is on. */
+    app.post('/api/auth/tailscale', async (c) => {
+      const site = boundary(c); const b = await body(c);
+      // Only the app's own page may ask. boundary() also lets the addresses for development through.
+      if (c.req.header('origin') !== PUBLIC_ORIGIN) throw new HttpError(403, 'That request came from another site', 'bad_origin');
+      if (tailscale(c, site) !== 'owner') { audit(null, 'tailscale.refused'); throw new HttpError(403, 'This device is not signed in to the same Tailscale account as the computer. Sign in there with the same account, or use a code.', 'other_account'); }
+      const here = current(c); const id = here?.id ?? signIn(c, site, b.name, false); audit(id, 'tailscale.login');
+      if (!here) deps.joined?.((q.byId.get(id) as unknown as Row).name);
+      return c.json({ ok: true });
+    });
 
     app.post('/api/auth/pair', async (c) => {
       const b = await body(c);
@@ -189,7 +204,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
     app.post('/api/auth/passkey/login/verify', async (c) => {
       const site = boundary(c); const b = await body(c); const cred = credential(b);
       const k = q.key.get(String(cred?.id ?? '')) as { id: string; device_id: string; public_key: Uint8Array<ArrayBuffer>; counter: number; transports: string | null } | undefined;
-      if (!k) throw new HttpError(400, 'This app does not know that passkey. Pair with a code instead.', 'unknown_passkey');
+      if (!k) throw new HttpError(400, 'This app does not know that passkey. Sign in another way, then set it up again.', 'unknown_passkey');
       const r = await verifyAuthenticationResponse({ response: cred, expectedChallenge: take('login'), expectedOrigin: originsOf(site), expectedRPID: rpOf(site), requireUserVerification: true, credential: { id: k.id, publicKey: new Uint8Array(k.public_key), counter: k.counter, transports: JSON.parse(k.transports ?? '[]') } }).catch(() => null);
       // Read again after the wait: the passkey may have been removed with its device meanwhile.
       if (!r?.verified || !db.prepare('UPDATE passkeys SET counter=? WHERE id=?').run(r.authenticationInfo.newCounter, k.id).changes) throw badPasskey();

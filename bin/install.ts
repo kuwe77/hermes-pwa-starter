@@ -6,8 +6,9 @@ import { DATA_DIR, HERMES_HOME } from '../server/config.ts';
 import { hermesHome, program } from '../server/system.ts';
 import { check } from './check.ts';
 import { said, service, type About } from './service.ts';
+import { how } from './how.ts';
 import { letIn, own, startOwn } from './own.ts';
-import { APPROVE, mayServe, NO_ADMIN, serve, served, signedOut, state, tailscale, typed } from './tailscale.ts';
+import { APPROVE, mayServe, NO_ADMIN, serve, served, signedOut, state, tailscale, trusted, typed } from './tailscale.ts';
 
 const APP = path.join(import.meta.dirname, '..'); process.chdir(APP);
 const node = (...args: string[]) => { if (spawnSync(process.execPath, args, { stdio: 'inherit', windowsHide: true }).status !== 0) throw new Error(`This step failed: ${path.basename(args[0])} ${args[1] ?? ''}`); };
@@ -48,6 +49,9 @@ try {
   const now = served(); if (!now) throw new Error(`Tailscale did not answer. ${linux ? 'Run: npm run tailscale' : 'Turn it on, sign in, then run this again.'}`);
   // Stops here, before anything is changed, when a port or the address belongs to something else.
   const { port, https, origin, last } = await check(DATA_DIR, APP, fs.existsSync(svc.file), now);
+  const at = new URL(origin); const name = ts?.name.toLowerCase();
+  if (name && at.hostname.endsWith('.ts.net') && at.hostname !== name) throw new Error(linux ? `This computer is now ${name} in Tailscale. Run: npm run tailscale` : `This computer is now ${name} in Tailscale. Change "origin" to https://${name}${at.port ? `:${at.port}` : ''}, then run this again.`);
+  if (own() && https === port) throw new Error(`"port" and the port in "origin" are both ${port}. Pick another "port".`);
   if (last && last.https !== https && !own()) console.log(`Note: the old address on port ${last.https} stays open until you run: ${typed(`serve --https=${last.https} off`)}`);
   if (!complete()) {
     const npm = process.env.npm_execpath; if (!npm || !/\.[cm]?js$/.test(npm)) throw new Error('Start this with: npm run app:install');
@@ -60,8 +64,10 @@ try {
   const about: About = { app: APP, node: NODE, log: path.join(logs, 'app.log'), env };
   svc.stop(APP);
   fs.mkdirSync(path.dirname(svc.file), { recursive: true }); fs.writeFileSync(svc.file, svc.text(about));
-  // Written before the app starts, so running this again after a failed step knows its own port.
-  fs.writeFileSync(path.join(DATA_DIR, 'installed.json'), `${JSON.stringify({ app: APP, port, https })}\n`);
+  // Written before the app starts, so running this again after a failed step knows its own port. The app reads the account from it too: that account signs in without a code.
+  const who = state(); const login = trusted(who, own());
+  if (who?.login && !login) console.log('Note: Tailscale runs here without a network device, so your other devices reach the app directly and it cannot tell who they are. So signing in needs a code here.');
+  fs.writeFileSync(path.join(DATA_DIR, 'installed.json'), `${JSON.stringify({ app: APP, port, https, login })}\n`);
   if (NODE.startsWith(HERMES_HOME + path.sep)) console.log('Note: this uses the Node.js that came with Hermes. If the app stops after a Hermes update, run this again.');
   // The address is opened either way: without systemd the app can still be kept running by something else.
   let broke: unknown; try { const note = svc.start(about); if (note) console.log(note); } catch (e) { broke = e; }
@@ -70,5 +76,7 @@ try {
   try { await serve(https, `http://127.0.0.1:${port}`); } catch (e) { if (own()) await letIn().catch(() => {}); throw e; } if (broke) throw broke;
   let up = false; for (let i = 0; i < 40 && !up; i++) { up = await fetch(`http://localhost:${port}/api/auth/state`).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 500)); }
   if (!up) throw new Error(`It did not start. See ${about.log}`);
-  console.log(`\nRunning at ${origin}\nTo sign in on a phone, ask your Hermes for the app's code in Telegram, or run: npm run pair`);
+  const { tailscaleSignIn: set } = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'config.json'), 'utf8')); const tap = login && (set === undefined || set === true);
+  if (tap && set === undefined && last && last.login === undefined) console.log(`\nNew: a device on the Tailscale account ${login} now signs in without a code. Do other people use this computer? Then put "tailscaleSignIn": false in ${path.join(DATA_DIR, 'config.json')} and run this again.`);
+  console.log(`\nIt is running.\n${tap ? how(origin, login) : `\n  App    ${origin}\n\n  To sign in on a phone, ask your Hermes for a code for the app in Telegram, or run: npm run pair`}`);
 } catch (e) { console.error(`${said(e)}\n(Settings: ${path.join(DATA_DIR, 'config.json')})`); process.exit(1); }
