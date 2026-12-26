@@ -77,6 +77,7 @@ Then import it in `server/sources/index.ts` and add it to the list: `const all: 
 - Give every item its own id. A card you answered stays answered, even while the file still lists it.
 - Anything older than 7 days is left out.
 - A press runs once, even if the phone sends it twice.
+- An answered card gets a green line round it, and a red one if it was turned down. It counts as turned down when `result` is one of the words under `custom` in `shared/rules.ts`, such as `Dropped` above. Add your own there.
 - If your code throws, the card shows the error and can be pressed again. If the work may already have happened, return `{ state: 'unknown', result: 'Check it first' }` instead, and the app will not offer it again.
 
 What else a card can hold is in `Card` in `shared/types.ts`:

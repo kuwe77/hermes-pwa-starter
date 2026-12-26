@@ -11,7 +11,7 @@ export const WATCH = [
 ] as const;
 export type Watch = (typeof WATCH)[number]['id'];
 export interface PaSetup { watch: Watch[]; /** Host names, such as `example.com`. A look opens no other website. */ sites: string[]; /** Anything else, in their own words. */ more: string; /** Null: its job in Hermes has a schedule of its own making, which `schedule` shows. */ timing: Timing | null }
-export interface PaPast { id: string; title: string; at: number; /** In one word how it ended. */ end: 'done' | 'doing' | 'failed' | 'unsure' | 'no' | 'never' | 'gone'; says: string }
+export interface PaPast { id: string; title: string; at: number; /** In one word how it ended. `aside`: put away, or already done. */ end: 'done' | 'doing' | 'failed' | 'unsure' | 'no' | 'never' | 'aside' | 'gone'; says: string }
 export interface PaPage {
   on: boolean; setup: PaSetup;
   /** When it looks, in words. */

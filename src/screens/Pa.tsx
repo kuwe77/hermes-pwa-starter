@@ -49,7 +49,7 @@ export function Pa() {
 }
 
 function Past({ data, forget }: { data: PaPage; forget: (id: string) => void }) {
-  return <details className="sect pa-past"><summary>Earlier</summary><div className="list">{data.past.map((p) => <div key={p.id} className="row"><span className="mid"><b className="wrap2">{p.title}</b><span className="sm muted" style={p.end === 'failed' || p.end === 'unsure' ? { color: 'var(--bad-ink)' } : undefined}>{p.says}, {when(p.at)}</span></span>{p.end === 'never' && <button className="btn" data-s="sm" onClick={() => forget(p.id)}>Allow again</button>}</div>)}</div></details>;
+  return <details className="sect pa-past"><summary>Earlier</summary><div className="list">{data.past.map((p) => <div key={p.id} className="row"><span className="mid"><b className="wrap2">{p.title}</b><span className="sm muted" data-end={p.end === 'done' || p.end === 'doing' ? 'yes' : p.end === 'no' || p.end === 'never' ? 'no' : undefined} style={p.end === 'failed' || p.end === 'unsure' ? { color: 'var(--bad-ink)' } : undefined}>{p.says}, {when(p.at)}</span></span>{p.end === 'never' && <button className="btn" data-s="sm" onClick={() => forget(p.id)}>Allow again</button>}</div>)}</div></details>;
 }
 
 /** Turning it on and changing it are the same few questions. */

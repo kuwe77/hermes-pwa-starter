@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from 'react';
-import { ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp, Clock, CornerUpLeft, ExternalLink, Loader } from 'lucide-react';
+import { ArrowUp, Check, ChevronRight, CircleAlert, CircleHelp, Clock, CornerUpLeft, ExternalLink, Loader, Minus, X } from 'lucide-react';
 import type { Card, CardAction } from '../../shared/types.ts';
+import { verdict } from '../../shared/rules.ts';
 import { api } from '../lib/api.ts';
 import { link } from '../lib/router.ts';
 import { attempt, putCard, toast, useApp } from '../lib/store.ts';
@@ -40,9 +41,10 @@ export const CardView = memo(function CardView({ card, showTopic, skip, onReply 
   const main = card.actions.find((a) => a.id === body?.actionId); const ids = card.variants?.map((v) => v.id) ?? [];
   const rest = card.actions.filter((a) => { const of = ids.find((v) => a.id.endsWith(`:${v}`)); return !card.variants?.some((v) => v.actionId === a.id) && (!of || of === body?.id); });
   const stack = rest.length > 3 || rest.some((a) => a.label.length > 22);
-  const Tone = card.state === 'done' ? Check : card.state === 'unknown' ? CircleHelp : card.state === 'failed' ? CircleAlert : card.state === 'late' ? Clock : Check;
+  const end = verdict(card); const over = !end && (card.state === 'done' || card.state === 'closed'); // over, without a yes or a no from them
+  const Tone = end === 'no' ? X : end ? Check : over ? Minus : card.state === 'unknown' ? CircleHelp : card.state === 'failed' ? CircleAlert : card.state === 'late' ? Clock : Check;
   const go = live && body?.actionId ? <button className="btn" data-v={open ? 'ask' : 'primary'} disabled={sending} onClick={() => act(main ?? { id: body.actionId!, label: `Use ${body.label}`, style: 'primary', kind: 'press' })}>{main?.label ?? `Use ${body.label}`}</button> : null;
-  return <article className="card" id={`card-${card.id}`} tabIndex={-1} data-open={open || undefined} data-s={card.state} aria-label={card.title}>
+  return <article className="card" id={`card-${card.id}`} tabIndex={-1} data-open={open || undefined} data-s={card.state} data-end={end ?? undefined} aria-label={card.title}>
     <header><b style={{ fontWeight: 640, whiteSpace: 'nowrap', flex: 'none' }}>{card.test ? 'Test' : card.label ?? SRC[card.source]}</b>{topic && <a className="clip" {...link(`/t/${encodeURIComponent(topic.id)}`)}>{topic.name}</a>}<time dateTime={new Date(card.createdAt).toISOString()}>{when(card.createdAt)}</time>{onReply && <button className="ib" aria-label="Reply to this" onClick={() => onReply(card.id)}><CornerUpLeft size={18} /></button>}</header>
     <h3>{card.title}</h3>
     {card.media.length > 0 && <Media items={card.media} />}
@@ -55,7 +57,7 @@ export const CardView = memo(function CardView({ card, showTopic, skip, onReply 
     {editing && card.edit && <Rewrite card={card} send={main?.label ?? 'Send it'} save={(t) => press(card.edit!.actionId, { text: t })} onClose={() => setEditing(false)} />}
     {live && card.reply && <form className="replybox" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; const a = card.actions.find((x) => x.id === card.reply!.actionId); act({ id: card.reply!.actionId, label: card.reply!.sends ? 'Send it' : 'Save', style: 'primary', kind: 'reply', confirm: a?.confirm }, { text: text.trim() }); }}><textarea ref={reply} className="field" rows={1} style={{ fieldSizing: 'content' } as object} aria-label={card.reply.placeholder} placeholder={card.reply.placeholder} value={text} onChange={(e) => setText(e.target.value)} /><button className="send" aria-label="Send answer" disabled={!text.trim() || sending}><ArrowUp size={22} /></button></form>}
     {card.state === 'working' && <p className="result"><Loader size={18} />{card.result ?? 'Working on it'}</p>}
-    {card.result && card.state !== 'working' && <p className="result" data-c={card.state === 'failed' ? 'bad' : card.state === 'unknown' ? 'warn' : undefined}><Tone size={18} />{card.result}</p>}
+    {card.result && card.state !== 'working' && <p className="result" data-c={card.state === 'failed' ? 'bad' : card.state === 'unknown' ? 'warn' : over ? 'off' : undefined}><Tone size={18} />{card.result}</p>}
     {card.state === 'unknown' && card.needsYou && <button className="btn" style={{ justifySelf: 'start' }} onClick={() => shut()}>I checked it</button>}
     {card.link && <a className="sm" href={card.link.url} target="_blank" rel="noopener noreferrer">{card.link.label}</a>}
     {open && <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '-4px -14px -8px 0' }}><span className="sm muted" style={{ flex: 1 }} data-num>{card.state === 'late' && (card.source === 'question' || card.source === 'approval') ? 'Hermes stopped waiting. Your answer goes in as a new message.' : left ? `Hermes is waiting, ${left}s` : ''}</span><button className="btn" data-v="quiet" data-s="sm" onClick={() => setSnooze(true)}>Later</button>{card.actions.every((a) => a.kind === 'url') && !card.reply && !card.poll && !card.variants?.length && <button className="btn" data-v="quiet" data-s="sm" onClick={() => shut()}>Done</button>}</div>}
