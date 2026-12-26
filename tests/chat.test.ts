@@ -21,7 +21,7 @@ CREATE VIRTUAL TABLE messages_fts USING fts5(content);`);
 const { RpcError } = await import('../server/hermes/link.ts');
 const { GROUP_CHAT } = await import('../server/config.ts');
 const { build } = await import('../server/index.ts');
-const { planNow } = await import('../server/hermes/history.ts');
+const { planNow, saidAround } = await import('../server/hermes/history.ts');
 
 const MIN = 60_000, HOUR = 60 * MIN; const T0 = Date.now();
 const keyOf = (n: number | string) => `agent:main:telegram:group:${GROUP_CHAT}:${n}`;
@@ -29,7 +29,7 @@ const session = (id: string, key: string | null, at = T0 - HOUR, source = 'teleg
 const route = (n: number | string, sid: string, at?: number) => { session(sid, keyOf(n), at); h.prepare('INSERT OR REPLACE INTO gateway_routing(session_key,entry_json,updated_at) VALUES(?,?,?)').run(keyOf(n), JSON.stringify({ session_id: sid }), Date.now()); };
 let seq = 0;
 const say = (sid: string, role: string, text: string, at: number) => { seq++; h.prepare('INSERT INTO messages(id,session_id,role,content,timestamp,display_order) VALUES(?,?,?,?,?,?)').run(seq, sid, role, text, at / 1000, seq); h.prepare('INSERT INTO messages_fts(rowid,content) VALUES(?,?)').run(seq, text); return `m:${seq}`; };
-const TOPICS = Array.from({ length: 30 }, (_x, i) => i + 1); for (const n of TOPICS) route(n, `s${n}`);
+const TOPICS = Array.from({ length: 44 }, (_x, i) => i + 1); for (const n of TOPICS) route(n, `s${n}`);
 
 const { app, ctx, gw } = await build({ dbFile: ':memory:', connect: false });
 const calls: [string, any][] = []; const pushes: any[] = []; const declined: string[] = [];
@@ -125,6 +125,29 @@ describe('chat', { concurrency: true }, () => {
     await J('/api/topics/t:26', { notesOnly: true }, 'PATCH'); says['clarify.respond s26'] = () => ({ status: 'already_resolved' }); ask('s26', 'noted', false, { timeout_s: 1 });
     assert.equal((await press('noted', 'c0')).state, 'done'); assert.match(sentTo('s26')[0], /: A$/);
     assert.equal((await J('/api/topics/t:26/send', { text: 'only for me', clientId: 'note-0001' })).state, 'saved'); assert.equal(sentTo('s26').length, 1);
+  });
+
+  test('a question that ran out is closed by the answer written in the chat, and by nothing else said there', async () => {
+    const read: any[] = []; says['llm.oneshot'] = (p) => { read.push(JSON.parse(p.input)); return { text: /^(yes|use)/.test(read.at(-1).owner_message) ? 'YES' : 'NO' }; }; const state = (id: string) => [card(id).state, card(id).result]; const DONE = ['closed', 'Answered in the chat']; const all = [['s41', 'quoted'], ['s42', 'plain'], ['s43', 'other'], ['s44', 'waited']];
+    await J('/api/topics/t:44/send', { text: 'yes, the old one', clientId: 'wait-0001' }); await sleep(30);
+    for (const [sid, id] of all) { ev('message.start', sid); ask(sid, id, false, { timeout_s: 1 }); ev('clarify.settled', sid, { prompt_id: id }); }
+    await until('all ran out', () => all.every(([, i]) => card(i).state === 'late'));
+    say('s42', 'assistant', 'I have not switched yet.', Date.now()); say('s43', 'assistant', 'Operation interrupted: waiting (4s elapsed).', Date.now()); say('s41', 'user', '[Replying to your previous message: "Which one?"]\n\ntest', Date.now()); say('s42', 'user', 'yes, and set to high', Date.now()); say('s43', 'user', 'turn off both monitors', Date.now()); say('s44', 'user', 'yes, the old one', Date.now());
+    h.prepare("UPDATE messages SET platform_message_id='77' WHERE session_id='s42' AND role='user'").run(); // typed in Telegram
+    for (const [sid] of all) ev('message.start', sid);
+    await until('two answered', () => ['quoted', 'plain'].every((i) => card(i).state === 'closed')); await until('the third was read', () => read.some((r) => /monitors/.test(r.owner_message)));
+    assert.deepEqual([state('quoted'), state('plain'), state('other'), state('waited')], [DONE, DONE, ['late', null], ['late', null]]); assert.equal(read.find((r) => /high/.test(r.owner_message)).assistant_wrote_just_before, 'I have not switched yet.'); assert.equal('assistant_wrote_just_before' in read.find((r) => /monitors/.test(r.owner_message)), false);
+    assert.ok(!read.some((r) => r.owner_message === 'test' || /old one/.test(r.owner_message)), 'neither a plain reply nor words from before the question are read');
+    const n = read.length; ev('message.start', 's43'); await sleep(1100); assert.equal(read.length, n, 'nothing is read twice'); assert.equal(ctx.cards.open().some((c) => c.id === 'q:quoted'), false);
+    says['llm.oneshot'] = () => { throw new Error('away'); }; say('s43', 'user', 'use A then', Date.now()); ev('message.start', 's43'); await sleep(1100); assert.deepEqual(state('other'), ['late', null], 'unsure means it keeps waiting');
+  });
+
+  test('a message is read against what was on screen when it was written, not what came while it waited', () => {
+    const t = Date.now() - 10 * MIN; const sid = 's40'; say(sid, 'assistant', 'Before the question.', t - MIN); say(sid, 'assistant', 'Still open. Carrying on.', t + 1000); say(sid, 'assistant', 'Posters are done. Which colour?', t + 5 * MIN); say(sid, 'user', 'the new one', t + 2 * MIN); const id = seq;
+    assert.deepEqual(saidAround([sid], id, t + 2 * MIN, t), { before: 'Still open. Carrying on.', unseen: 'Posters are done. Which colour?' });
+    assert.deepEqual(saidAround([sid], id, t + 6 * MIN, t), { before: 'Posters are done. Which colour?', unseen: '' }); assert.deepEqual(saidAround([sid], id - 2, t + 500, t), { before: '', unseen: '' });
+    // A shortened chat: everything carries one new time, so the order decides.
+    say('s39', 'assistant', 'One.', t + 9 * MIN); say('s39', 'assistant', 'Two.', t + 9 * MIN); say('s39', 'user', 'ok', t + 2 * MIN); assert.deepEqual(saidAround(['s39'], seq, t + 2 * MIN, t), { before: 'Two.', unseen: '' });
   });
 
   test('no line of a command can hide behind its own backticks', () => {

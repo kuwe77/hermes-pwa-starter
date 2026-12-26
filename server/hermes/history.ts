@@ -70,6 +70,23 @@ export function page(sessionIds: string[], before: number, limit: number): Row[]
   return inOrder(out);
 }
 
+/** What the owner wrote in these sessions between two moments, oldest first. */
+export function typedSince(sessionIds: string[], from: number, to: number, limit = 300): Row[] {
+  const rows = stateDb().prepare(`SELECT m.id,m.session_id,m.role,m.content,m.timestamp,m.platform_message_id,m.display_kind,m.display_order FROM messages m WHERE m.session_id IN (SELECT value FROM json_each(?)) AND m.timestamp>? AND m.timestamp<=?
+    AND (m.active=1 OR m.compacted=1) AND m.role='user' AND m._compressed_summary=0 AND COALESCE(m.display_kind,'') NOT IN ('hidden','internal_notification') AND COALESCE(m.content,'')<>'' ORDER BY m.timestamp, m.id LIMIT ?`).all(JSON.stringify(sessionIds), from / 1000, to / 1000, limit) as any[];
+  return rows.map(toRow).filter((r) => !r.clean.hidden);
+}
+
+/** What stood in the chat when message `id` was written at `at`: the last words said since `since`, and any that came only after it was written, while it waited its turn. */
+export function saidAround(sessionIds: string[], id: number, at: number, since: number): { before: string; unseen: string } {
+  const rows = (stateDb().prepare("SELECT content, timestamp*1000 at FROM messages WHERE session_id IN (SELECT value FROM json_each(?)) AND id<? AND role='assistant' AND (active=1 OR compacted=1) AND COALESCE(display_kind,'')='' AND trim(COALESCE(content,''))<>'' AND content NOT LIKE 'Operation interrupted%' ORDER BY id DESC LIMIT 12").all(JSON.stringify(sessionIds), id) as { content: string; at: number }[]);
+  const words = (r?: { content: string }) => (r ? cleanAssistant(r.content).text : ''); const [top] = rows; if (!top) return { before: '', unseen: '' };
+  // Hermes gives a whole stretch one and the same time when it shortens a chat. Then only the order still counts.
+  const redated = rows.some((r) => r !== top && Math.abs(r.at - top.at) < 1000); const waited = top.at > at + 5000 && !redated;
+  const seen = waited ? rows.find((r) => r.at <= at) : top;
+  return { before: seen && seen.at > since ? words(seen) : '', unseen: waited ? words(top) : '' };
+}
+
 export interface SessionInfo { id: string; source: string; key: string | null; title: string | null; startedAt: number; lastAt: number; count: number }
 /** What the owner would call the length of a chat: messages both of them can read, not tool traffic. */
 export function sessionInfo(id: string): SessionInfo | null {

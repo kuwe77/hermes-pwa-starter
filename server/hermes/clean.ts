@@ -51,7 +51,8 @@ export function cleanUser(raw: string): Clean {
     else return { text: '', paths, quote: null, hidden: true };
   }
   for (const re of [ATTACH, REPLY_IMG, DOC]) t = t.replace(re, (_m, p) => { paths.push(String(p).trim()); return ''; });
-  t = t.trimStart(); const pointed = readPointer(t); const quote = pointed?.re ?? null; if (pointed) t = pointed.rest;
+  // In a group the owner's name stands in front of the reply line.
+  t = t.trimStart(); if (TAG && t.startsWith(`${TAG}[Replying to`)) t = t.slice(TAG.length); const pointed = readPointer(t); const quote = pointed?.re ?? null; if (pointed) t = pointed.rest;
   // With a picture, Hermes stores what its plugins told Hermes for this turn as if it had been typed.
   const told = t.search(TOLD); if (told >= 0) t = t.slice(0, told);
   t = typed(t);

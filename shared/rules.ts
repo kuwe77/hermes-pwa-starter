@@ -9,7 +9,7 @@ export const NO: Partial<Record<Card['source'], string[]>> = {
 /** Over, yet nothing was agreed to or turned down. */
 export const NEITHER: Partial<Record<Card['source'], string[]>> = { approval: ['Asked Hermes to try again'] };
 /** Questions that were answered somewhere else. */
-export const ANSWERED = ['Already answered', 'Answered in Telegram', 'Hermes already has an answer'];
+export const ANSWERED = ['Already answered', 'Answered in Telegram', 'Answered in the chat', 'Hermes already has an answer'];
 /** How a card ended: `yes` once it is approved, sent or answered, `no` once it was turned down. Nothing for one that waits, went wrong, ran out or was put away. */
 export function verdict(c: Pick<Card, 'source' | 'state' | 'result' | 'test'>): 'yes' | 'no' | null {
   const said = c.result ?? '';

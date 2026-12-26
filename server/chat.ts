@@ -11,6 +11,7 @@ import { pointer, toRe, type Re } from '../shared/reply.ts';
 import { yamlText } from './extras.ts';
 import { paStore } from './pa.ts';
 import { countSince, laneSessions, lastRow, page, planFrom, planNow, routes, search, sessionInfo, topicOfKey, type Row } from './hermes/history.ts';
+import { watchAnswers } from './hermes/answered.ts';
 import { cleanAssistant, preview, typed } from './hermes/clean.ts';
 import type { GwEvent } from './hermes/link.ts';
 import { RpcError } from './hermes/link.ts';
@@ -247,7 +248,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
   const settleTimers = new Map<string, NodeJS.Timeout>();
   function settleSoon(id: string, at: number) { if (!settleTimers.has(id)) settleTimers.set(id, setTimeout(() => { settleTimers.delete(id); settled(id, at); }, 1500)); }
   function onEvent(e: GwEvent) {
-    if (e.type === 'sessions.changed') { const ids = (e.payload?.changes ?? []).flatMap((c: any) => c.session_ids ?? []) as string[]; const hit = ids.map((i) => bySid.get(i)).filter(Boolean) as Lane[]; if (hit.length) hit.forEach((l) => { touch(l.topicId); if (turnOf(l.topicId).state === 'idle') refreshSoon(l.topicId); }); checkRoutes(); return; }
+    if (e.type === 'sessions.changed') { const ids = (e.payload?.changes ?? []).flatMap((c: any) => c.session_ids ?? []) as string[]; const hit = ids.map((i) => bySid.get(i)).filter(Boolean) as Lane[]; if (hit.length) hit.forEach((l) => { touch(l.topicId); if (turnOf(l.topicId).state === 'idle') refreshSoon(l.topicId); }); if (hit.length) answers.soon(); checkRoutes(); return; }
     const lane = bySid.get(e.session_id);
     if (!lane) return;
     if (e.execution_generation) lane.generation = Math.max(lane.generation, e.execution_generation);
@@ -255,7 +256,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     switch (e.type) {
       case 'message.start':
         if (t.state === 'idle' || t.state === 'queued') { const note = t.note; Object.assign(t, blank(), { state: 'working', startedAt: Date.now(), admission: e.admission_id ?? null, note }); }
-        t.draft = ''; emitTurn(id); refreshSoon(id); break;
+        t.draft = ''; emitTurn(id); refreshSoon(id); answers.soon(); break;
       case 'message.delta': t.draft += p.text ?? ''; if (t.state !== 'waiting' && t.state !== 'working') { t.state = 'working'; t.startedAt ??= Date.now(); } bus.emit({ type: 'delta', topicId: id, text: p.text ?? '' }); break;
       case 'tool.start': {
         if (t.draft.trim()) t.note = t.draft.trim();
@@ -288,6 +289,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     // A message taken out of the queue ends too, while the turn in front of it goes on.
     if (cancelled && t.admission && admission !== t.admission) return;
     const stopped = t.stopped; if (stopped || cancelled) halted.set(id, Date.now());
+    answers.soon();
     Object.assign(t, blank()); emitTurn(id); refreshSoon(id, 350);
     const s = ctx.settings.get(); const topic = api.get(id);
     if (stopped || cancelled || (!failed && said.hidden) || topic?.muted || onCall(id) || s.notifyReplies === 'never' || (s.notifyReplies === 'long' && took < 20_000 && !failed)) return;
@@ -322,6 +324,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     return { id: `m:${r.id}`, topicId: topicId ?? '', role: r.role === 'user' ? 'you' : 'assistant', text: r.clean.text, ...said(r.clean.quote), at: r.at, media: media(r.clean.paths, r, topicId), via: /^\d+$/.test(String(r.platformId ?? '')) ? 'telegram' : 'app', failed: r.kind === 'failed_turn' || undefined };
   }
   const theirs = (lane: Lane) => (lane.sessionKey ? laneSessions(lane.sessionKey, lane.sessionId) : [lane.sessionId]);
+  const answers = watchAnswers(ctx, (id) => { const l = lanes.get(id); return l ? theirs(l) : []; });
   const toEvent = (r: any): HookEvent => ({ id: r.id, source: r.source, type: r.type, title: r.title, body: r.body, url: r.url, severity: r.severity, topicId: r.topic_id, at: r.at, test: !!r.test });
   function timeline(topicId: string, before: number, limit: number, session?: string): TimelinePage {
     const lane = lanes.get(topicId);
@@ -447,10 +450,11 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>): TopicsApi 
     },
     start() {
       rebuild();
-      gw.on('up', () => { for (const l of lanes.values()) Object.assign(l, { subscribed: false, tries: 0, retryAt: 0 }); void subscribeAll().then(redeliver); });
+      gw.on('up', () => { for (const l of lanes.values()) Object.assign(l, { subscribed: false, tries: 0, retryAt: 0 }); void subscribeAll().then(redeliver); answers.soon(5000); });
       gw.on('state', (link) => bus.emit({ type: 'link', link }));
       gw.on('event', onEvent); gw.on('request', refuse);
       bus.on((e) => { const id = e.type === 'card' ? e.card.topicId : e.type === 'event' ? e.event.topicId : null; if (id) touch(id); });
+      setInterval(() => answers.soon(), 60_000).unref(); answers.soon();
       setInterval(() => {
         for (const c of asked()) if (c.liveUntil && c.liveUntil < Date.now() - 3000) late(c.id);
         void lookAgain();

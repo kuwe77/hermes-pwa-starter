@@ -128,7 +128,7 @@ flowchart TB
 
 The app does not have its own AI. It is a window on the Hermes that is already running, so a chat you start on Telegram goes on in the app, and the other way round.
 
-What your Hermes sends to its own AI provider stays as it is today. The dotted lines are what the app itself sends out, and only when you use them: a voice note goes to ChatGPT to be written down, and an alert goes through Apple or Google to reach your phone. A call connects your phone to ChatGPT directly. The marketplace page reads Hermes' public plugin list.
+What your Hermes sends to its own AI provider stays as it is today. The dotted lines are what the app itself sends out, when you use them: a voice note goes to ChatGPT to be written down, and an alert goes through Apple or Google to reach your phone. A call connects your phone to ChatGPT directly. The marketplace page reads Hermes' public plugin list. One more small thing happens by itself: when a question ran out of time, the app asks the model your Hermes uses for short tasks whether what you wrote afterwards answers it, so an answered question does not keep waiting for you.
 
 ## Set it up
 
