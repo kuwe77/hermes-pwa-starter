@@ -3,8 +3,10 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, HERMES_HOME } from '../server/config.ts';
+import { versionOf } from '../server/release.ts';
 import { hermesHome, program } from '../server/system.ts';
 import { check } from './check.ts';
+import { complete, gone, move, npmScript } from './parts.ts';
 import { said, service, type About } from './service.ts';
 import { how } from './how.ts';
 import { letIn, own, startOwn } from './own.ts';
@@ -14,19 +16,13 @@ const APP = path.join(import.meta.dirname, '..'); process.chdir(APP);
 const node = (...args: string[]) => { if (spawnSync(process.execPath, args, { stdio: 'inherit', windowsHide: true }).status !== 0) throw new Error(`This step failed: ${path.basename(args[0])} ${args[1] ?? ''}`); };
 /** Homebrew's own path has the version in it and is gone after its next update, so there the name on the PATH is used. Nowhere else: some version managers put a link there that lives as long as the window. */
 const NODE = (() => { const f = /[\\/]Cellar[\\/]/.test(process.execPath) ? program('node') : null; try { if (f && fs.realpathSync(f) === fs.realpathSync(process.execPath)) return f; } catch { /* use this one */ } return process.execPath; })();
-/** On Windows a folder can be held for a moment by a virus scanner or the running app. */
-const move = async (from: string, to: string) => { for (let i = 0; ; i++) try { return fs.renameSync(from, to); } catch (e) { if (i > 20) throw e; await new Promise((r) => setTimeout(r, 250)); } };
-const gone = (dir: string) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 });
+/** A build that `npm run app:update` made and tried already. */
+const READY = process.env.HERMES_PWA_BUILT;
 
-/** Is everything package-lock.json asks for here, in that version? Parts for other systems are marked optional and may be missing. */
-function complete(): boolean {
-  const read = (f: string) => JSON.parse(fs.readFileSync(f, 'utf8')).packages as Record<string, { version?: string; optional?: boolean }>;
-  try { const have = read('node_modules/.package-lock.json'); return Object.entries(read('package-lock.json')).every(([dir, p]) => !dir || (have[dir] ? have[dir].version === p.version && fs.existsSync(path.join(dir, 'package.json')) : !!p.optional)); } catch { return false; }
-}
 /** Built beside the running copy and swapped in whole, so a phone never gets half a build. Files of earlier builds stay two weeks, for pages still open on them. */
 async function build() {
   gone('dist.next'); gone('dist.old');
-  node(path.join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'warn', '--outDir', 'dist.next', '--emptyOutDir');
+  if (READY) fs.cpSync(READY, 'dist.next', { recursive: true }); else node(path.join('node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'warn', '--outDir', 'dist.next', '--emptyOutDir');
   if (fs.existsSync('dist/assets')) {
     const old = Date.now() - 14 * 86_400_000;
     for (const f of fs.readdirSync('dist/assets')) { const from = path.join('dist/assets', f); const to = path.join('dist.next/assets', f); const s = fs.statSync(from); if (s.isFile() && s.mtimeMs > old && !fs.existsSync(to)) { fs.copyFileSync(from, to); fs.utimesSync(to, s.atime, s.mtime); } }
@@ -56,18 +52,18 @@ try {
   if (!complete()) {
     const npm = process.env.npm_execpath; if (!npm || !/\.[cm]?js$/.test(npm)) throw new Error('Start this with: npm run app:install');
     // The app has some of these files open, and Windows does not let go of a file that is in use.
-    svc.stop(APP); node(npm, 'ci');
+    svc.pause(APP); node(npm, 'ci');
   }
   await build();
   const logs = path.join(DATA_DIR, 'logs'); fs.mkdirSync(logs, { recursive: true, mode: 0o700 });
   const env: Record<string, string> = {}; if (HERMES_HOME !== hermesHome({ LOCALAPPDATA: process.env.LOCALAPPDATA })) env.HERMES_HOME = HERMES_HOME; if (process.env.HERMES_PWA_DATA) env.HERMES_PWA_DATA = DATA_DIR;
   const about: About = { app: APP, node: NODE, log: path.join(logs, 'app.log'), env };
-  svc.stop(APP);
+  svc.pause(APP);
   fs.mkdirSync(path.dirname(svc.file), { recursive: true }); fs.writeFileSync(svc.file, svc.text(about));
   // Written before the app starts, so running this again after a failed step knows its own port. The app reads the account from it too: that account signs in without a code.
   const who = state(); const login = trusted(who, own());
   if (who?.login && !login) console.log('Note: Tailscale runs here without a network device, so your other devices reach the app directly and it cannot tell who they are. So signing in needs a code here.');
-  fs.writeFileSync(path.join(DATA_DIR, 'installed.json'), `${JSON.stringify({ app: APP, port, https, login })}\n`);
+  fs.writeFileSync(path.join(DATA_DIR, 'installed.json'), `${JSON.stringify({ app: APP, port, https, login, npm: npmScript(last?.npm) ?? undefined, version: versionOf(APP) })}\n`);
   if (NODE.startsWith(HERMES_HOME + path.sep)) console.log('Note: this uses the Node.js that came with Hermes. If the app stops after a Hermes update, run this again.');
   // The address is opened either way: without systemd the app can still be kept running by something else.
   let broke: unknown; try { const note = svc.start(about); if (note) console.log(note); } catch (e) { broke = e; }

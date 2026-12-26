@@ -1,11 +1,13 @@
 /** Keeps the app running in the background: launchd on macOS, systemd on Linux, the Startup folder on Windows. No administrator rights are used. */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 export interface About { app: string; node: string; log: string; /** Settings of this computer the app has to know as well, such as HERMES_HOME. */ env: Record<string, string> }
-export interface Service { file: string; text(a: About): string | Buffer; start(a: About): string | void; stop(app: string): void }
+export interface Service { file: string; text(a: About): string | Buffer; start(a: About): string | void; stop(app: string): void; /** Stops it for a moment. Were the computer to go off now, it would still start the app when it is back. */ pause(app: string): void }
+/** Can this computer keep the app running by itself? A Linux without systemd cannot. */
+export const keeps = (platform = process.platform) => platform !== 'linux' || fs.existsSync('/run/systemd/system');
 
 const LABEL = 'local.hermes-pwa';
 const run = (bin: string, args: string[], env: Record<string, string> = {}) => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, windowsHide: true, env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PSMODULEPATH')), ...env } }); // Windows' own PowerShell cannot use the modules of a newer one that started us.
@@ -33,8 +35,9 @@ export function plist({ app, node, log, env }: About, home: string): string {
 }
 function mac(home: string): Service {
   const file = path.join(home, 'Library/LaunchAgents', `${LABEL}.plist`); const me = `gui/${process.getuid?.()}`;
+  const stop = () => { quiet(() => run('launchctl', ['bootout', `${me}/${LABEL}`])); };
   return {
-    file, text: (a) => plist(a, home), stop: () => { quiet(() => run('launchctl', ['bootout', `${me}/${LABEL}`])); },
+    file, text: (a) => plist(a, home), stop, pause: stop,
     // The old one takes a moment to leave, and until then launchd refuses the new one.
     start: () => { let why = ''; for (let i = 0; i < 5; i++) { wait(1000); try { run('launchctl', ['bootstrap', me, file]); return; } catch (e) { why = said(e); } } throw new Error(`macOS did not start the app: ${why}`); },
   };
@@ -88,7 +91,7 @@ export function systemd(home: string, name: string, without: string) {
   const at = `/run/user/${uid}`; const env: Record<string, string> = root ? {} : { XDG_RUNTIME_DIR: at, DBUS_SESSION_BUS_ADDRESS: `unix:path=${at}/bus` };
   const ctl = (...args: string[]) => run('systemctl', [...(root ? [] : ['--user']), ...args], env);
   return {
-    file, root, stop: () => { quiet(() => ctl('disable', '--now', name)); },
+    file, root, stop: () => { quiet(() => ctl('disable', '--now', name)); }, pause: () => { quiet(() => ctl('stop', name)); },
     start: () => {
       // Lets it run while nobody is signed in to the computer, such as after a restart.
       const stays = root || quiet(() => run('loginctl', ['enable-linger', os.userInfo().username]));
@@ -100,7 +103,7 @@ export function systemd(home: string, name: string, without: string) {
 }
 function linux(home: string): Service {
   const s = systemd(home, 'hermes-pwa.service', 'If this computer has no systemd, keep "npm start" running with what it does have. The address is already open.');
-  return { file: s.file, text: (a) => unit(a, home, s.root), start: () => s.start(), stop: () => s.stop() };
+  return { file: s.file, text: (a) => unit(a, home, s.root), start: () => s.start(), stop: () => s.stop(), pause: () => s.pause() };
 }
 
 // ---- Windows ---------------------------------------------------------------
@@ -114,13 +117,21 @@ export function script({ app, node, log, env }: About): string {
 function windows(home: string): Service {
   const file = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'hermes-pwa.vbs');
   const shell = (cmd: string, env: Record<string, string>) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], env);
+  // The keeper first, or it would start the app again. Both are found by the full path of our own files.
+  const stop = (app: string) => { try { shell("$ErrorActionPreference = 'Stop'; foreach ($w in @(@('wscript.exe',$env:HPWA_KEEPER),@('node.exe',$env:HPWA_APP))) { Get-CimInstance Win32_Process -Filter \"Name='$($w[0])'\" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($w[1].ToLower()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }; exit 0", { HPWA_KEEPER: file, HPWA_APP: path.join(app, 'server', 'index.ts') }); } catch (e) { throw new Error(`Windows did not stop the app: ${said(e)}`); } };
   return {
-    file, text: (a) => Buffer.from(`\ufeff${script(a)}`, 'utf16le'),
-    // The keeper first, or it would start the app again. Both are found by the full path of our own files.
-    stop: (app) => { try { shell("$ErrorActionPreference = 'Stop'; foreach ($w in @(@('wscript.exe',$env:HPWA_KEEPER),@('node.exe',$env:HPWA_APP))) { Get-CimInstance Win32_Process -Filter \"Name='$($w[0])'\" | Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($w[1].ToLower()) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }; exit 0", { HPWA_KEEPER: file, HPWA_APP: path.join(app, 'server', 'index.ts') }); } catch (e) { throw new Error(`Windows did not stop the app: ${said(e)}`); } },
+    file, stop, pause: stop, text: (a) => Buffer.from(`\ufeff${script(a)}`, 'utf16le'),
     // Started by Windows itself, so it does not end with the window, or the Hermes command, that ran the installer.
     start: () => { try { shell("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = 'wscript.exe \"' + $env:HPWA_KEEPER + '\"' }; if ($r.ReturnValue -ne 0) { throw \"code $($r.ReturnValue)\" }", { HPWA_KEEPER: file }); } catch (e) { throw new Error(`Windows did not start the app: ${said(e)}`); } },
   };
+}
+
+/** Starts a command that goes on while the app is stopped, such as its own update. What the app starts itself ends with it under systemd, so there it gets a unit of its own. */
+export function apart(node: string, args: string[], cwd: string, env: Record<string, string>, platform = process.platform, go = run) {
+  if (platform !== 'linux') { const p = spawn(node, args, { cwd, env, detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', (e) => console.error('[update]', e.message)); p.unref(); return; }
+  const uid = process.getuid?.() ?? 1000; const at = `/run/user/${uid}`; const me: Record<string, string> = uid ? { XDG_RUNTIME_DIR: at, DBUS_SESSION_BUS_ADDRESS: `unix:path=${at}/bus` } : {};
+  // systemd puts variables in place of $ in a command.
+  go('systemd-run', [...(uid ? ['--user'] : []), '--collect', '--quiet', '--unit=hermes-pwa-update', `--working-directory=${cwd}`, ...Object.entries({ ...env, ...me }).map(([k, v]) => `--setenv=${k}=${v}`), '--', ...[node, ...args].map((x) => x.replaceAll('$', '$$$$'))], me);
 }
 
 export const said = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().slice(0, 600);

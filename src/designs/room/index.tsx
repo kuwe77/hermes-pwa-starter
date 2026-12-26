@@ -20,7 +20,7 @@ import { useToday } from '../../screens/Today.tsx';
 import { DayLine } from '../../ui/DayLine.tsx';
 import { JUMP_KEY } from '../../ui/Desk.tsx';
 import { DesignKey, type Design } from '../index.tsx';
-import { isOn, many, PLACES, type Frame } from '../nav.ts';
+import { isOn, many, PLACES, useNews, type Frame } from '../nav.ts';
 import { cast, CLAY, fresh, Head, type Look, type Mood } from './Head.tsx';
 
 const E = encodeURIComponent; const DAY = 864e5;
@@ -97,7 +97,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
 }
 
 function Dock({ path, topic, waiting }: { path: string; topic: string | null; waiting: number }) {
-  const tab = ([to, l, I]: (typeof PLACES)[number]) => <a key={to} aria-current={isOn(to, path, topic) ? 'page' : undefined} {...link(to)}><I size={25} strokeWidth={1.8} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}</a>;
+  const fresh = useNews(); const tab = ([to, l, I]: (typeof PLACES)[number]) => <a key={to} aria-current={isOn(to, path, topic) ? 'page' : undefined} {...link(to)}><I size={25} strokeWidth={1.8} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}{to === '/more' && fresh && <span className="count new"><span className="vh">Update ready</span></span>}</a>;
   return <nav className="rdock" aria-label="Main">{tab(PLACES[0])}<div>{PLACES.slice(1).map(tab)}</div></nav>;
 }
 /** What stands beside the page on a big screen. Empty: the page brings its own list, or wants the whole width. Null: whatever was there. */
@@ -105,8 +105,9 @@ type Side = 'chats' | 'more' | '';
 export const sideOf = (path: string, topic: string | null): Side | null => (/^\/bots\/./.test(path) ? null : path === '/' || topic || /^\/(archive|share)/.test(path) ? 'chats' : isOn('/more', path, topic) ? 'more' : '');
 /** Down the left of a big screen: every main page, and the two keys that belong to the whole app. */
 function Rail({ path, topic, waiting, chats }: { path: string; topic: string | null; waiting: number; chats: boolean }) {
+  const fresh = useNews();
   const on = (to: string) => (to === '/' ? chats : isOn(to, path, topic) && !chats);
-  return <nav className="rail" aria-label="Main"><a className="flag" aria-label="Hermes" {...link('/')}><Wing /></a><div>{PLACES.map(([to, l, I]) => <a key={to} aria-current={on(to) ? 'page' : undefined} {...link(to)}><I size={22} strokeWidth={1.8} /><span>{l}</span>{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}</a>)}</div><CallKey /><DesignKey /></nav>;
+  return <nav className="rail" aria-label="Main"><a className="flag" aria-label="Hermes" {...link('/')}><Wing /></a><div>{PLACES.map(([to, l, I]) => <a key={to} aria-current={on(to) ? 'page' : undefined} {...link(to)}><I size={22} strokeWidth={1.8} /><span>{l}</span>{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}{to === '/more' && fresh && <span className="count new"><span className="vh">Update ready</span></span>}</a>)}</div><CallKey /><DesignKey /></nav>;
 }
 /** Everything under More as a list that stays, so going from one to the next is one click. */
 function Places({ path }: { path: string }) {

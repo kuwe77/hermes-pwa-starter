@@ -1,6 +1,6 @@
 {
   "name": "hermes-pwa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "description": "A self-hosted phone app for your own Hermes agent: chats, questions, files, schedules, voice and alerts.",
@@ -19,6 +19,7 @@
     "setup": "node bin/run.mjs setup",
     "tailscale": "node bin/run.mjs link",
     "app:install": "node bin/run.mjs install",
+    "app:update": "node bin/run.mjs update",
     "app:remove": "node bin/run.mjs remove",
     "plugin": "node bin/run.mjs plugin",
     "pair": "node bin/run.mjs pair"

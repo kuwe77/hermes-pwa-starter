@@ -127,3 +127,15 @@ HERMES_PWA_DATA=~/.hermes-pwa-dev HERMES_PWA_PORT=9141 HERMES_PWA_ORIGIN=http://
 Open `http://localhost:9141` and sign in with a code from `HERMES_PWA_DATA=~/.hermes-pwa-dev npm run pair`. It still talks to your real Hermes. To cut it off as well, point `HERMES_HOME` at an empty folder.
 
 `server/` talks to Hermes and reads its files. `src/` is the app. `shared/types.ts` holds the types both use. Run `npm test` and `npm run typecheck` before you keep a change.
+
+## Giving out a new version
+
+The Update button offers a version only when it has a tag. What is pushed in between reaches nobody by itself.
+
+1. Put the new number in `package.json` and `package-lock.json`: `npm version 0.3.0 --no-git-tag-version`.
+2. Say what is new at the top of `CHANGELOG.md`, one line for each point. The app shows these lines. `npm test` checks that the two belong together.
+3. Commit, then `git tag v0.3.0`, and push both the branch and the tag.
+
+An update can go back to the version before, and that one then reads the same database. So only add tables and columns, and never rename or remove one.
+
+The button looks at the remote called `upstream` if there is one, and otherwise at `origin`. In a fork, `git remote add upstream https://github.com/kuwe77/hermes-pwa-starter.git` keeps it on this project's versions.

@@ -17,7 +17,7 @@ import { CardView } from '../../ui/CardView.tsx';
 import { symbol } from '../../ui/Mark.tsx';
 import { Bar, Empty, Screen, Skeleton, Trouble, useLoad, useNow } from '../../ui/kit.tsx';
 import type { Design } from '../index.tsx';
-import { isOn, many, type Frame } from '../nav.ts';
+import { isOn, many, useNews, type Frame } from '../nav.ts';
 import { Toy, type Mood } from './Toy.tsx';
 
 const MAIN = 'default'; const E = encodeURIComponent;
@@ -66,7 +66,8 @@ function Floor() {
 
 const NAV: [string, string, LucideIcon][] = [['/', 'Crew', Users], ['/inbox', 'Needs you', Hand], ['/today', 'Today', Sun], ['/more', 'More', Menu]];
 function CrewFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Frame) {
-  const tab = (to: string, l: string, I: LucideIcon) => <a key={to} aria-current={isOn(to, path, topic) || (to === '/more' && !wide && path.startsWith('/files')) ? 'page' : undefined} {...link(to)}><I size={wide ? 22 : 25} strokeWidth={1.9} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}</a>;
+  const fresh = useNews();
+  const tab = (to: string, l: string, I: LucideIcon) => <a key={to} aria-current={isOn(to, path, topic) || (to === '/more' && !wide && path.startsWith('/files')) ? 'page' : undefined} {...link(to)}><I size={wide ? 22 : 25} strokeWidth={1.9} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}{to === '/more' && fresh && <span className="count new"><span className="vh">Update ready</span></span>}</a>;
   // The page sits at the same spot in both layouts, so turning the phone never throws away what is open on it.
   return <div className="app crew" data-note={banner ? true : undefined} data-bare={bare || undefined}>{wide && banner}
     {wide && <aside className="cside"><header className="bar" data-root=""><h1>Hermes</h1><HomeKeys /></header><div className="scroll"><Stage size={92} /><nav className="cnav" aria-label="Main">{[...NAV.slice(0, 3), ['/files', 'Files', FilesIcon] as (typeof NAV)[0], NAV[3]].map((x) => tab(...x))}</nav><Shelf />{(topic || page) && <RoomList topic={topic} />}</div></aside>}

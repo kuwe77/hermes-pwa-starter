@@ -164,6 +164,8 @@ export interface Settings {
   voice: string;
   transcriber: 'chatgpt' | 'local';
   confirmVoiceNotes: boolean;
+  /** Ask once a day whether there is a newer version of this app. */
+  updates: boolean;
 }
 
 /** A Hermes plugin that is on the computer. */
@@ -200,7 +202,8 @@ export type LiveEvent =
   | { type: 'badge'; open: number }
   | { type: 'event'; event: HookEvent }
   | { type: 'cron'; run: CronRun }
-  | { type: 'settings'; settings: Settings };
+  | { type: 'settings'; settings: Settings }
+  | { type: 'update'; version: string | null };
 
-export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings }
+export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings; /** The version that runs. */ version: string; /** A newer one that is ready. */ update: string | null }
 export interface ApiError { error: string; code: string }

@@ -128,7 +128,7 @@ flowchart TB
 
 The app does not have its own AI. It is a window on the Hermes that is already running, so a chat you start on Telegram goes on in the app, and the other way round.
 
-What your Hermes sends to its own AI provider stays as it is today. The dotted lines are what the app itself sends out, when you use them: a voice note goes to ChatGPT to be written down, and an alert goes through Apple or Google to reach your phone. A call connects your phone to ChatGPT directly. The marketplace page reads Hermes' public plugin list. One more small thing happens by itself: when a question ran out of time, the app asks the model your Hermes uses for short tasks whether what you wrote afterwards answers it, so an answered question does not keep waiting for you.
+What your Hermes sends to its own AI provider stays as it is today. The dotted lines are what the app itself sends out, when you use them: a voice note goes to ChatGPT to be written down, and an alert goes through Apple or Google to reach your phone. A call connects your phone to ChatGPT directly. The marketplace page reads Hermes' public plugin list. Two small things happen by themselves. Once a day the app asks GitHub whether there is a newer version, and sends nothing about you with it. And when a question ran out of time, the app asks the model your Hermes uses for short tasks whether what you wrote afterwards answers it, so an answered question does not keep waiting for you.
 
 ## Set it up
 
@@ -259,14 +259,23 @@ Whoever is signed in to this app can talk to your Hermes, and your Hermes can ac
 
 ## Update, check, remove
 
-To update:
+**In the app:** open More. When a new version is out, **Update** is at the top. It says what is new, and one tap does the rest, with no terminal.
 
-```bash
-git pull
+- The new version is fetched, built and started once beside the running app. Only when that works is it put in place, and the app is away for a moment.
+- If it does not run on your computer, the version you had comes back.
+- If you or your Hermes changed the app, the button leaves it alone and offers to let Hermes bring the new version in and keep your changes.
+- The app looks for a new version once a day, where your copy was cloned from (GitHub). To look yourself, or to turn that off, open More, Settings, **This app**.
+
+**If Settings has no "This app"**, your version is older than 0.2.0 and has no such button yet. Send this to your Hermes once, in your private chat:
+
+```text
+Update my Hermes PWA. In the hermes-pwa-starter folder in my home folder, run "git pull --ff-only" and then "npm run app:install". If the hermes-pwa plugin is in your plugins folder, run "npm run plugin" too. If a step fails, stop and tell me. Do not delete or undo anything.
 ```
 
+**By hand**, this does the same as the button:
+
 ```bash
-npm run app:install
+npm run app:update
 ```
 
 An update from a version that only had codes turns on Sign in with Tailscale. If other people use this computer, first put `"tailscaleSignIn": false` in `config.json` (see [Keep it safe](#keep-it-safe)).
@@ -277,7 +286,7 @@ If the app has its own Tailscale on Linux, this updates it:
 npm run tailscale
 ```
 
-If you added the plugin, also run this. The PA needs plugin version 1.3 or newer:
+If you added the plugin, an update brings it along. The PA needs plugin version 1.3 or newer, and this puts in the one that came with the app:
 
 ```bash
 npm run plugin
@@ -305,8 +314,8 @@ Your settings and copies of files stay in `.hermes-pwa` in your home folder unti
 
 | System | Tested so far |
 | --- | --- |
-| macOS | All tests, installing, updating and removing, with stand-ins for Tailscale and the background service. The private app this one comes from runs every day with a real Hermes and an iPhone. |
-| Linux | All tests, installing, updating and removing on Debian 13 with systemd, without an administrator. Tailscale was real up to its sign-in link, and after that signed in to a test server, without HTTPS. Hermes was a stand-in. |
+| macOS | All tests, installing, updating with the button and going back to the old version, and removing, with stand-ins for Tailscale and the background service. The private app this one comes from runs every day with a real Hermes and an iPhone. |
+| Linux | All tests, installing, updating with the button and going back, and removing on Debian 13 with systemd, without an administrator. Tailscale was real up to its sign-in link, and after that signed in to a test server, without HTTPS. Hermes was a stand-in. |
 | Windows | Written for it and reviewed, but not yet run on a real Windows computer. Please open an issue to say how it went. |
 
 Android has not been tried on a real phone yet either. Sign in with Tailscale was tested with a stand-in for the account Tailscale reports, not yet from start to finish on a new phone.

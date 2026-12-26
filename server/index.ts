@@ -26,6 +26,7 @@ import * as extras from './extras.ts';
 import * as vault from './vault.ts';
 import * as pa from './pa.ts';
 import * as plugins from './plugins.ts';
+import * as update from './update.ts';
 
 /** The names of the page's own files. The app reads them off the page it is running (src/lib/shell.ts), so it knows when it is behind. */
 let seen = { at: 0, name: 'dev' };
@@ -72,7 +73,8 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   const chat = createChat(app, base);
   const ctx: Ctx & { cards: typeof cards } = { ...base, topics: chat };
 
-  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get() }));
+  const updates = update.register(app, ctx);
+  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get(), version: updates.version, update: updates.next() }));
   app.patch('/api/settings', async (c) => c.json(settings.set(cleanSettings(await body(c)))));
   app.get('/api/live', (c) => streamSSE(c, async (s) => {
     const from = Number(c.req.header('last-event-id') || c.req.query('from') || 0);
@@ -107,7 +109,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
 function cleanSettings(b: any) {
   const out: any = {}; const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
   for (const k of ['quietFrom', 'quietTo']) if (b[k] === null || hm.test(b[k])) out[k] = b[k];
-  for (const k of ['previews', 'notifyCrons', 'notifyEvents', 'notifyReports', 'confirmVoiceNotes']) if (typeof b[k] === 'boolean') out[k] = b[k];
+  for (const k of ['previews', 'notifyCrons', 'notifyEvents', 'notifyReports', 'confirmVoiceNotes', 'updates']) if (typeof b[k] === 'boolean') out[k] = b[k];
   if (['always', 'long', 'never'].includes(b.notifyReplies)) out.notifyReplies = b.notifyReplies;
   if (['auto', 'light', 'dark'].includes(b.theme)) out.theme = b.theme;
   if (typeof b.design === 'string' && /^[a-z]{2,20}$/.test(b.design)) out.design = b.design;

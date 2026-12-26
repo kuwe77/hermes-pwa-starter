@@ -2,6 +2,7 @@ node_modules
 dist/
 dist.next/
 dist.old/
+/.update/
 .env*
 *.log
 .DS_Store

@@ -157,7 +157,8 @@ export const onLive = (fn: (e: LiveEvent) => void) => { listeners.add(fn); retur
 function apply(e: LiveEvent) {
   listeners.forEach((f) => f(e));
   switch (e.type) {
-    case 'hello': set({ link: e.link }); if (MINE && e.build !== MINE && e.build !== 'dev') void moveTo(e.build).then((gone) => { if (!gone) set({ newBuild: true }); }); if (!(e as any).replayed) void resync(); break;
+    case 'hello': set({ link: e.link }); if (e.build === MINE) set({ newBuild: false }); // an update that was taken back
+      if (MINE && e.build !== MINE && e.build !== 'dev') void moveTo(e.build).then((gone) => { if (!gone) set({ newBuild: true }); }); if (!(e as any).replayed) void resync(); break;
     case 'link': set({ link: e.link }); break;
     case 'topics': set({ topics: e.topics }); warmSoon(); break;
     case 'turn': told.set(e.turn.topicId, (told.get(e.turn.topicId) ?? 0) + 1); set((s) => ({ turns: { ...s.turns, [e.turn.topicId]: e.turn } })); break;
@@ -169,6 +170,7 @@ function apply(e: LiveEvent) {
     case 'event': set((s) => ({ ...place(s, e.event.topicId, { type: 'event', at: e.event.at, event: e.event }), events: [e.event, ...s.events.filter((x) => x.id !== e.event.id)].slice(0, 200) })); break;
     case 'cron': set((s) => ({ cronTick: s.cronTick + 1 })); break;
     case 'settings': set((s) => (s.me ? { me: { ...s.me, settings: e.settings } } : {})); break;
+    case 'update': set((s) => (s.me ? { me: { ...s.me, update: e.version } } : {})); break;
     default: break;
   }
 }
@@ -176,7 +178,7 @@ export async function resync() {
   // The chat on screen and the list go first. What waits on them is the biggest answer of all and only fills in the counts.
   for (const id of Object.keys(get().feeds)) if (get().feeds[id].loaded) { void loadFeed(id); void loadTurn(id); }
   const [topics, me] = await Promise.all([api<Topic[]>('/api/topics').catch(() => null), api<Me>('/api/me').catch(() => null)]);
-  set((s) => ({ topics: topics ?? s.topics, me: s.me && me ? { ...s.me, settings: me.settings } : s.me, synced: s.synced + 1 }));
+  set((s) => ({ topics: topics ?? s.topics, me: s.me && me ? { ...s.me, settings: me.settings, version: me.version, update: me.update } : s.me, synced: s.synced + 1 }));
   const open = await api<Card[]>('/api/cards/open').catch(() => null); if (open) set({ open }); badge(); warmSoon();
 }
 let es: EventSource | null = null; let last = 0; let beat = 0;
