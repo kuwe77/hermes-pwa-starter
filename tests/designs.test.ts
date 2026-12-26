@@ -58,6 +58,13 @@ test('Common Room: each row says bot or session, and shows the thing they can do
     assert.match(rowOf(out, 't:5'), /aria-label="Open Lesson\.pdf"/); assert.ok(!rowOf(out, 't:6').includes('Open Lesson'));
   });
 });
+test('Common Room: a chat that works while something waits on you shows both', () => {
+  place('/'); const run = (o: object) => { let out = ''; withState({ topics: [topics[0], topic('t:1', 'Payment', o)] }, () => { out = rowOf(frame(room), 't:1'); }); return out; };
+  const on = run({ turn: 'working' }); assert.match(on, /role="progressbar"/); assert.match(plain(on), /Thinking.*Pay the invoice\?.*Review.*Later.*1 more/); assert.ok(on.indexOf('progressbar') < on.indexOf('Pay the invoice?'));
+  assert.match(plain(run({ turn: 'working', plan: { done: 3, total: 4 } })), /3 of 4/);
+  const next = run({ turn: 'queued' }); assert.match(plain(next), /Next in line.*Pay the invoice\?.*Review/); assert.ok(!next.includes('progressbar'));
+  for (const turn of ['idle', 'waiting']) { const out = run({ turn }); assert.ok(!out.includes('progressbar'), turn); assert.match(plain(out), /Review/); }
+});
 test('Common Room: everyone has their own head, and a new chat never takes one they know', () => {
   const some = [topic('dm', 'Hermes', { kind: 'dm' }), topic('t:2', 'Garden plan'), topic('t:12', 'Invoices'), topic('t:56', 'Payment'), topic('t:34', 'Website', { lockedTo: 'dev' }), topic('t:900', 'Garden'), topic('t:901', 'Holiday')]; const bots = ['default', 'quill', 'dev'];
   const was = cast(some, bots); const own = some.filter((t) => !t.lockedTo).map((t) => was.get(t.id)); assert.equal(new Set(own).size, own.length); assert.equal(was.get('t:34'), was.get('bot:dev')); assert.equal(was.get('t:56'), 'cash');
