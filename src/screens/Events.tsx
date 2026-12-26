@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { HookEvent, HookSource } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { useStay } from '../lib/place.ts';
 import { go } from '../lib/router.ts';
 import { attempt, toast, useApp } from '../lib/store.ts';
 import { full, when } from '../lib/time.ts';
@@ -17,7 +18,7 @@ export function Connection({ s, onTest }: { s: HookSource; onTest: () => void })
   return <div className="row" style={{ alignItems: 'flex-start' }}><span className="dot" data-c={s.health === 'ok' ? 'good' : s.health === 'problem' ? 'bad' : undefined} style={{ marginTop: 7 }} /><span className="mid"><b>{s.name}</b>{off && <b className="sm">Not connected. Real alerts do not reach this app.</b>}<span className="sm muted">{s.note}</span><span className="xs muted" data-num>{s.lastAt ? `Last ${full(s.lastAt)}, ${s.count7d} this week` : 'Nothing real received yet'}</span></span><button className="btn" data-s="sm" aria-label={`${off ? 'Sample' : 'Test'}, ${s.name}`} onClick={onTest}>{off ? 'Sample' : 'Test'}</button></div>;
 }
 export function Events() {
-  const live = useApp((s) => s.events.length); const [tab, setTab] = useState<'feed' | 'src'>('feed'); const { data, error, reload } = useLoad(() => api<HookEvent[]>('/api/events?limit=100'), [live]); const { data: src, error: srcErr, reload: again } = useLoad(() => api<HookSource[]>('/api/hooks'), [live]); const [q, setQ] = useState('');
+  const live = useApp((s) => s.events.length); const [tab, setTab] = useStay<'feed' | 'src'>('alerts', 'feed'); const { data, error, reload } = useLoad(() => api<HookEvent[]>('/api/events?limit=100'), [live], 'events'); const { data: src, error: srcErr, reload: again } = useLoad(() => api<HookSource[]>('/api/hooks'), [live], 'hooks'); const [q, setQ] = useStay('alerts from', '');
   const kinds = [...new Set((data ?? []).map((e) => e.source))];
   return <Screen lay="rows" bar={<Bar title="Alerts" parent="/more" />}><Seg label="View" value={tab} set={setTab} options={[['feed', 'What came in'], ['src', 'Connections']]} /><div style={{ height: 16 }} />
     {tab === 'feed' ? error && !data ? <Trouble error={error} retry={reload} /> : !data ? <Skeleton /> : !data.length ? <Empty title="No alerts yet">Anything your own scripts send to this app lands here.</Empty> : <><div className="chips" style={{ marginBottom: 14 }}><button className="chip" aria-pressed={!q} onClick={() => setQ('')}>All</button>{kinds.map((k) => <button key={k} className="chip" aria-pressed={q === k} onClick={() => setQ(k)}>{src?.find((s) => s.id === k)?.name ?? k}</button>)}</div><div className="list">{data.filter((e) => !q || e.source === q).map((e) => <EventRow key={e.id} e={e} />)}</div></>

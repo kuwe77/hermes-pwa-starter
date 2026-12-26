@@ -47,7 +47,7 @@ function TopicRow({ t }: { t: Topic }) {
 }
 /** Chats made here that they put away. Nothing shows until there is one. */
 export function PutAway({ n }: { n: number }) {
-  const { data, reload } = useLoad(() => api<Topic[]>('/api/topics?archived=1'), [n]); const [open, setOpen] = useState(false);
+  const { data, reload } = useLoad(() => api<Topic[]>('/api/topics?archived=1'), [n], 'put away'); const [open, setOpen] = useState(false);
   if (!data?.length) return null;
   return <><button className="btn" data-v="quiet" style={{ justifySelf: 'center' }} onClick={() => setOpen(true)}><Archive size={18} />{data.length === 1 ? '1 chat put away' : `${data.length} chats put away`}</button>
     {open && <Sheet title="Put away" onClose={() => setOpen(false)}><div className="list">{data.map((t) => <div key={t.id} className="row"><Mark id={t.id} name={t.name} small /><b className="mid"><span className="wrap2">{t.name}</span></b><button className="btn" data-s="sm" aria-label={`Bring back ${t.name}`} onClick={async () => { if (await attempt(api(`/api/topics/${encodeURIComponent(t.id)}`, { method: 'PATCH', json: { archived: false } }), `${t.name} is back`)) { if (data.length === 1) setOpen(false); reload(); } }}>Bring back</button></div>)}</div></Sheet>}</>;

@@ -3,6 +3,7 @@ import { Bell, Bot as BotIcon, CalendarClock, ChartNoAxesColumn, ChevronRight, C
 import { startRegistration } from '@simplewebauthn/browser';
 import type { Cron, Device, SearchHit, Settings as S } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
+import { returned, useStay } from '../lib/place.ts';
 import { go, link, useParam } from '../lib/router.ts';
 import { attempt, send, toast, useApp } from '../lib/store.ts';
 import { compact, full, took } from '../lib/time.ts';
@@ -16,11 +17,11 @@ const E = encodeURIComponent;
 export type Place = [icon: LucideIcon, name: string, hint: string, to: string, bad?: boolean];
 /** Everything that has no tab of its own. */
 export function usePlaces(): Place[] {
-  const { data: c } = useLoad(() => api<Cron[]>('/api/crons'), []); const bad = c?.filter((x) => x.enabled && x.lastStatus === 'error').length ?? 0;
+  const { data: c } = useLoad(() => api<Cron[]>('/api/crons'), [], 'crons'); const bad = c?.filter((x) => x.enabled && x.lastStatus === 'error').length ?? 0;
   return [[CalendarClock, 'Schedule', bad ? `${bad} failing` : c ? `${c.filter((x) => x.enabled).length} jobs on` : '', '/crons', bad > 0], [Bell, 'Alerts', 'From your own scripts', '/events'], [Lightbulb, 'PA', 'Suggests what is worth doing', '/pa'], [BotIcon, 'Bots', 'Hermes and the team', '/bots'], [Vault, 'Vault', 'Logins Hermes can sign in with', '/vault'], [ChartNoAxesColumn, 'Usage', 'Tokens by bot, topic and model', '/usage'], [SearchIcon, 'Search', 'Every topic, all the way back', '/search'], [Settings2, 'Settings', 'Notifications, voice, devices', '/settings']];
 }
 export function TheMac() {
-  const { data: sys, error, reload } = useLoad(() => api<any>('/api/system'), []);
+  const { data: sys, error, reload } = useLoad(() => api<any>('/api/system'), [], 'system');
   return <section className="sect"><h2>Your computer</h2>{error && !sys ? <Trouble error={error} retry={reload} /> : !sys ? <Skeleton rows={2} h={44} /> : <dl className="list">{[['Hermes', `${sys.gateway.state === 'running' ? 'Running' : sys.gateway.state}${sys.gateway.version ? `, ${sys.gateway.version}` : ''}`], ...(sys.gateway.uptimeMs ? [['Up for', took(sys.gateway.uptimeMs)]] : []), ...sys.platforms.filter((p: any) => p.state !== 'disabled').map((p: any) => [p.name, p.state]), ['Free space', `${Math.round(sys.disk.freeGb)} of ${Math.round(sys.disk.totalGb)} GB`]].map(([k, v]: any) => <div key={k} className="row" style={{ minHeight: 48 }}><dt className="muted">{k}</dt><dd className="mid" style={{ textAlign: 'right' }}>{String(v).replace(/^./, (c) => c.toUpperCase())}</dd></div>)}</dl>}</section>;
 }
 export function More() {
@@ -30,21 +31,21 @@ interface U { days: { date: string; tokens: number; turns: number }[]; byBot: { 
 // Row pieces live out here: made inside a screen they are new every time, and a switch loses its focus when pressed.
 const Rank = ({ rows }: { rows: [string, number][] }) => { const m = Math.max(1, ...rows.map((r) => r[1])); return <div className="list">{rows.map(([l, v]) => <div key={l} className="row" style={{ flexWrap: 'wrap', minHeight: 52, rowGap: 5 }}><span className="mid clip">{l}</span><b data-num>{compact(v)}</b><span className="full"><i className="runbar" style={{ width: `${Math.max(0.5, (v / m) * 100)}%`, height: 5 }} /></span></div>)}</div>; };
 export function Usage() {
-  const [d, setD] = useState<'7' | '30' | '90'>('30'); const { data, error, reload } = useLoad(() => api<U>(`/api/usage?days=${d}`).then((u) => ({ ...u, days: [...u.days].sort((a, b) => a.date.localeCompare(b.date)) })), [d]);
+  const [d, setD] = useStay<'7' | '30' | '90'>('usage', '30'); const { data, error, reload } = useLoad(() => api<U>(`/api/usage?days=${d}`).then((u) => ({ ...u, days: [...u.days].sort((a, b) => a.date.localeCompare(b.date)) })), [d], `usage:${d}`);
   return <Screen lay="dash" bar={<Bar title="Usage" parent="/more" />}><Seg label="Period" value={d} set={setD} options={[['7', '7 days'], ['30', '30 days'], ['90', '90 days']]} /><div style={{ height: 16 }} />{error && !data ? <Trouble error={error} retry={reload} /> : !data ? <Skeleton rows={3} h={160} /> : <><Chart spec={{ type: 'bar', title: 'Tokens a day', labels: data.days.map((x) => `${Number(x.date.slice(8))}/${Number(x.date.slice(5, 7))}`), series: [{ name: 'Tokens', values: data.days.map((x) => x.tokens) }] }} /><p className="sm muted" style={{ marginTop: 10 }}>About right, not exact: Hermes keeps one total per chat, so days are estimated. Cached reading is left out.</p><section className="sect"><h2>By topic</h2><Rank rows={data.byTopic.slice(0, 12).map((x) => [x.name, x.tokens])} /></section><section className="sect"><h2>By bot</h2><Rank rows={data.byBot.map((x) => [x.name, x.tokens])} /></section><section className="sect"><h2>By model</h2><Rank rows={data.byModel.slice(0, 10).map((x) => [x.model, x.tokens])} /></section></>}</Screen>;
 }
 /** Opens the chat at the message that was found; a chat with no topic any more opens read only. */
 export const hitLink = (x: SearchHit) => `${x.topicId ? `/t/${E(x.topicId)}` : `/archive/${E(x.sessionId)}`}?at=${x.at}`;
 export function Search() {
-  const asked = useParam('q') ?? ''; const [q, setQ] = useState(asked); useEffect(() => { if (asked) setQ(asked); }, [asked]); const [r, setR] = useState<SearchHit[] | null>(null);
+  const asked = useParam('q') ?? ''; const [q, setQ] = useStay('search', asked); useEffect(() => { if (asked && !returned()) setQ(asked); }, [asked]); const [r, setR] = useStay<SearchHit[] | null>('found', null);
   useEffect(() => { if (q.trim().length < 2) { setR(null); return; } const c = new AbortController(); const t = setTimeout(() => api(`/api/search?q=${E(q)}`, { signal: c.signal }).then(setR, (e) => { if (e.name !== 'AbortError') toast(e.message, true); }), 220); return () => { clearTimeout(t); c.abort(); }; }, [q]);
-  return <Screen lay="rows" bar={<Bar title="Search" parent="/" />}><input className="field" type="search" autoFocus placeholder="A word or a name" aria-label="Search all chats" value={q} onChange={(e) => setQ(e.target.value)} /><div style={{ height: 14 }} />{r && !r.length ? <Empty title="Nothing found">Try one word on its own.</Empty> : r && <div className="list">{r.map((x) => <a key={x.sessionId + x.messageId} className="row" {...link(hitLink(x))}><span className="mid"><span className="sm" style={{ display: 'flex', gap: 8 }}><b className="clip">{x.topicName ?? 'Older chat'}</b><time className="muted" style={{ marginLeft: 'auto', flex: 'none' }}>{full(x.at)}</time></span><span className="muted wrap2">{x.role === 'you' ? 'You: ' : ''}{x.snippet}</span></span></a>)}</div>}</Screen>;
+  return <Screen lay="rows" bar={<Bar title="Search" parent="/" />}><input className="field" type="search" autoFocus={!returned()} placeholder="A word or a name" aria-label="Search all chats" value={q} onChange={(e) => setQ(e.target.value)} /><div style={{ height: 14 }} />{r && !r.length ? <Empty title="Nothing found">Try one word on its own.</Empty> : r && <div className="list">{r.map((x) => <a key={x.sessionId + x.messageId} className="row" {...link(hitLink(x))}><span className="mid"><span className="sm" style={{ display: 'flex', gap: 8 }}><b className="clip">{x.topicName ?? 'Older chat'}</b><time className="muted" style={{ marginLeft: 'auto', flex: 'none' }}>{full(x.at)}</time></span><span className="muted wrap2">{x.role === 'you' ? 'You: ' : ''}{x.snippet}</span></span></a>)}</div>}</Screen>;
 }
 const R = ({ l, h, children }: { l: string; h?: string; children: ReactNode }) => <div className="row"><span className="mid"><b>{l}</b>{h && <span className="sm muted">{h}</span>}</span>{children}</div>;
 export const tested = (sent: number) => (sent > 0 ? { text: `Sent to ${sent} ${sent === 1 ? 'device' : 'devices'}. It should appear now.`, bad: false } : { text: 'Nothing was delivered. Turn alerts off and on for this device, then test again.', bad: true });
 export function Settings() {
   const design = useDesign(); const [pick, setPick] = useState(false);
-  const me = useApp((s) => s.me)!; const s = me.settings; const { data: dev, error: devErr, reload } = useLoad(() => api<Device[]>('/api/devices'), []); const { data: v, error: vErr, reload: vAgain } = useLoad(() => api<any>('/api/voice/status'), []); const { data: ps, error: psErr, reload: again } = useLoad(() => api<any>('/api/push/status'), []); const [p, setP] = useState<PushState>('checking'); useEffect(() => { void pushState().then(setP); }, []);
+  const me = useApp((s) => s.me)!; const s = me.settings; const { data: dev, error: devErr, reload } = useLoad(() => api<Device[]>('/api/devices'), [], 'devices'); const { data: v, error: vErr, reload: vAgain } = useLoad(() => api<any>('/api/voice/status'), [], 'voice'); const { data: ps, error: psErr, reload: again } = useLoad(() => api<any>('/api/push/status'), [], 'push'); const [p, setP] = useState<PushState>('checking'); useEffect(() => { void pushState().then(setP); }, []);
   const set = (x: Partial<S>) => void attempt(api('/api/settings', { method: 'PATCH', json: x })); const quiet = !!(s.quietFrom && s.quietTo);
   return <Screen lay="flow" bar={<Bar title="Settings" parent="/more" />}>
     <PluginRows />

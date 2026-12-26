@@ -6,6 +6,7 @@ import type { Bot, Card, Settings, Topic } from '../../../shared/types.ts';
 import { api } from '../../lib/api.ts';
 import { register } from '../../lib/design.ts';
 import { jump } from '../../lib/jump.ts';
+import { returned } from '../../lib/place.ts';
 import { go, link, useCardParam, useWide } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, full, took, when } from '../../lib/time.ts';
@@ -130,7 +131,7 @@ function Asks({ beside }: { /** The chats already stand beside it. */ beside?: b
   // The open one stays until it is answered or they pick another; a new question joins the line.
   const front = useRef<{ want: string | null; due: string | null; id?: string }>({ want: null, due: null }); const f = front.current; if (f.want !== want) { f.want = want; f.due = want; } if (f.due && order.some((c) => c.id === f.due)) { f.id = f.due; f.due = null; }
   const first = order.find((c) => c.id === f.id) ?? order[0]; f.id = first?.id; const rest = order.filter((c) => c !== first); const from = (c: Card) => topics?.find((t) => t.id === c.topicId); const who = (c: Card) => { const t = from(c); return { look: look(t?.id ?? 'dm'), name: t?.name ?? 'Hermes', bot: !t || t.kind === 'dm', to: t && topicTo(t.id) }; };
-  const top = useRef<HTMLDivElement>(null); const [, again] = useReducer((n: number) => n + 1, 0); const up = () => top.current?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); useEffect(() => { if (want) up(); }, [want]);
+  const top = useRef<HTMLDivElement>(null); const [, again] = useReducer((n: number) => n + 1, 0); const up = () => top.current?.closest('.scroll')?.scrollTo({ top: 0, behavior: 'smooth' }); useEffect(() => { if (want && !returned()) up(); }, [want]);
   // The address may already name this card, from before they put it off.
   const pick = (c: Card) => { front.current = { want: c.id, due: null, id: c.id }; go(`/inbox?card=${E(c.id)}`, true); again(); up(); };
   if (wide && !beside && first) return <div className="duo"><section className="screen"><Bar title="Needs you" sub={`${order.length} ${order.length === 1 ? 'thing is' : 'things are'} waiting`} /><div className="scroll"><nav className="ones" aria-label="Waiting on you" data-walk="">{order.map((c) => <One key={c.id} {...who(c)} to={`/inbox?card=${E(c.id)}`} pick={() => pick(c)} here={c === first} mood={c.state === 'working' ? 'busy' : 'ask'} seed={c.id} says={words(c)} under={<time>{when(c.createdAt)}</time>} />)}</nav></div></section>

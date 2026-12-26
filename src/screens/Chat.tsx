@@ -6,7 +6,8 @@ import type { Re } from '../../shared/reply.ts';
 import { api, ApiFail } from '../lib/api.ts';
 import { addWords, draft, edit, fit, MAX_FILES, putBack, useDraft, type Att } from '../lib/draft.ts';
 import { useDesignId, usePart } from '../lib/design.ts';
-import { go, link, useCardParam, useParam, useRoomy } from '../lib/router.ts';
+import { returned, useStay } from '../lib/place.ts';
+import { go, link, useCardParam, useEntry, useParam, useRoomy } from '../lib/router.ts';
 import { attempt, dropUnsent, key, loadFeed, loadTurn, onLive, openFeed, send, toast, useApp } from '../lib/store.ts';
 import { clock, day, dayKey, full, hourOf, took } from '../lib/time.ts';
 import { micError, record, transcribe, type Recorder } from '../lib/voice.ts';
@@ -22,9 +23,10 @@ import { EventRow } from './Events.tsx';
 const E = encodeURIComponent;
 /** Stays at the newest line, and stays put when older pages arrive above. */
 function useEnd(items: unknown, loaded: unknown) {
-  const box = useRef<HTMLDivElement>(null); const stick = useRef(true); const older = useRef(false); const prevH = useRef(0);
+  const box = useRef<HTMLDivElement>(null); const stick = useRef(!returned(true)); const older = useRef(false); const prevH = useRef(0);
   const toEnd = useCallback((smooth = false) => { const b = box.current; if (b) b.scrollTo({ top: b.scrollHeight, behavior: smooth ? 'smooth' : 'instant' }); }, []);
-  useLayoutEffect(() => { const b = box.current; if (!b) return; if (older.current) { b.scrollTop += b.scrollHeight - prevH.current; older.current = false; } else if (stick.current) toEnd(); }, [items, toEnd]);
+  /* It may come in after the place they left was given up on; then it opens at the end. */ const late = useRef(!stick.current);
+  useLayoutEffect(() => { const b = box.current; if (!b) return; if (items && late.current) { late.current = false; if (!returned(true)) stick.current = true; } if (older.current) { b.scrollTop += b.scrollHeight - prevH.current; older.current = false; } else if (stick.current) toEnd(); }, [items, toEnd]);
   useEffect(() => { const b = box.current; if (!b) return; const ro = new ResizeObserver(() => { if (stick.current) toEnd(); }); ro.observe(b); if (b.firstElementChild) ro.observe(b.firstElementChild); return () => ro.disconnect(); }, [toEnd, loaded]);
   /** Call on scroll. Returns how far the end is. */
   const moved = (more: (() => Promise<unknown>) | null) => { const b = box.current!; const gap = b.scrollHeight - b.scrollTop - b.clientHeight; stick.current = gap < 90; if (b.scrollTop < 500 && more && !older.current) { older.current = true; prevH.current = b.scrollHeight; void more().then(() => setTimeout(() => { older.current = false; }, 400)); } return gap; };
@@ -34,10 +36,10 @@ export function Chat({ id }: { id: string }) { const sid = useParam('session'); 
 
 /** Looking back: an older session, one moment in a topic, or an old chat with no topic. Read only, never live, and never marks anything as read. */
 export function Past({ topicId, sid }: { topicId?: string; sid?: string | null }) {
-  const topic = useApp((s) => s.topics?.find((t) => t.id === topicId)); const at = Number(useParam('at')) || null; const [page, setPage] = useState<TimelinePage | null>(null); const [err, setErr] = useState(''); const [menu, setMenu] = useState<Message | null>(null); const { box, moved } = useEnd(page?.items, !!page);
+  const topic = useApp((s) => s.topics?.find((t) => t.id === topicId)); const at = Number(useParam('at')) || null; const [page, setPage] = useStay<TimelinePage | null>('past', null); const [err, setErr] = useState(''); const [menu, setMenu] = useState<Message | null>(null); const { box, moved } = useEnd(page?.items, !!page);
   const load = async (before: number | null) => {
     const q = new URLSearchParams(); if (before) q.set('before', String(before)); if (topicId && sid) q.set('session', sid);
-    try { const p = await api<TimelinePage>(`${topicId ? `/api/topics/${E(topicId)}` : `/api/sessions/${E(sid!)}`}/timeline?${q}`); setErr(''); setPage((o) => (o && before !== first ? { items: [...p.items.filter((i) => !o.items.some((x) => key(x) === key(i))), ...o.items], before: p.before } : p)); } catch (e) { setErr((e as Error).message); }
+    try { const p = await api<TimelinePage>(`${topicId ? `/api/topics/${E(topicId)}` : `/api/sessions/${E(sid!)}`}/timeline?${q}`); setErr(''); setPage((o) => (o && before !== first ? { items: [...p.items.filter((i) => !o.items.some((x) => key(x) === key(i))), ...o.items], before: p.before } : o && p.items[0] && o.items.some((x) => key(x) === key(p.items[0])) ? { items: [...o.items.slice(0, o.items.findIndex((x) => key(x) === key(p.items[0]))), ...p.items], before: key(o.items[0]) === key(p.items[0]) ? p.before : o.before } : p)); } catch (e) { setErr((e as Error).message); }
   };
   const first = at ? at + 1 : null; useEffect(() => { void load(first); }, []);
   useEffect(() => onLive((e) => { if (e.type === 'card') setPage((o) => o && { ...o, items: o.items.map((i) => (i.type === 'card' && i.card.id === e.card.id ? { ...i, card: e.card } : i)) }); }), []);
@@ -55,12 +57,14 @@ function Room({ id }: { id: string }) {
   const Lead = usePart('Lead');
   const topic = useApp((s) => s.topics?.find((t) => t.id === id)); const feed = useApp((s) => s.feeds[id]); const ready = useApp((s) => !!s.topics && s.synced > 0); /* The list kept on the phone may not have a new topic yet. */
   const { box, stick, toEnd, moved } = useEnd(feed?.items, feed?.loaded); const [away, setAway] = useState(false); const [menu, setMenu] = useState<Message | null>(null); const [info, setInfo] = useState(false);
-  useLayoutEffect(() => { stick.current = true; openFeed(id); }, [id]); useEffect(() => { void loadFeed(id); void loadTurn(id); }, [id]);
+  useLayoutEffect(() => { openFeed(id); }, [id]);
+  // Back to this same chat from this same chat: nothing is drawn anew, so say here whether they had left it at the end.
+  const entry = useEntry(); useLayoutEffect(() => { if (!returned()) return; stick.current = !returned(true); if (stick.current) toEnd(); }, [entry, toEnd]); useEffect(() => { void loadFeed(id); void loadTurn(id); }, [id]);
   const count = feed?.items.length ?? 0; const lastKey = count && !feed!.stale ? key(feed!.items[count - 1]) : '';
   useEffect(() => { if (!lastKey) return; const mark = () => { if (document.visibilityState === 'visible') void api(`/api/topics/${E(id)}/read`, { method: 'POST' }).catch(() => {}); }; mark(); document.addEventListener('visibilitychange', mark); return () => document.removeEventListener('visibilitychange', mark); }, [id, lastKey]);
   // From an alert: bring that card into view once, then leave the scroll alone.
   const want = useCardParam(); const shown = useRef('');
-  useEffect(() => { if (!want || shown.current === want || !feed?.loaded) return; const el = document.getElementById(`card-${want}`); if (!el) return; shown.current = want; stick.current = false; el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }, [want, feed]);
+  useEffect(() => { if (!want || shown.current === want || !feed?.loaded || returned()) return; const el = document.getElementById(`card-${want}`); if (!el) return; shown.current = want; stick.current = false; el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }, [want, feed]);
   const items = useRef(feed?.items); items.current = feed?.items; const find = useCallback((re: Re) => { stick.current = false; seek(items.current ?? [], re); }, [stick]);
   /** Straight to typing, and in the same breath as the touch: iOS only brings the keyboard up then. A question Hermes is waiting on has its own box, and only that one reaches Hermes now. */
   const reply = useCallback((k: string) => {

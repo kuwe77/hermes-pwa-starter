@@ -51,14 +51,18 @@ export function Toasts() {
 }
 
 /** What a main page last showed, so coming back to it draws at once and then freshens up. Emptied on sign out. */
-const kept = new Map<string, unknown>();
-export const forgetPages = () => kept.clear();
+const kept = new Map<string, unknown>(); /** Goes up on sign out, so nothing asked for before it is kept after it. */ let era = 0;
+export const forgetPages = () => { era++; kept.clear(); };
 export async function warm<T>(keep: string, fn: () => Promise<T>) { if (!kept.has(keep)) await fn().then((d) => { if (!kept.has(keep)) kept.set(keep, d); }, () => {}); }
-/** Load once, reload on demand; keeps old data on screen while refreshing. */
+/** Load once, reload on demand; keeps old data on screen while refreshing. `fresh`: it was read just now, so it is safe to edit from or to call something gone. */
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], keep?: string) {
-  const [data, setData] = useState<T | null>(() => (keep ? (kept.get(keep) as T) ?? null : null)); const [error, setError] = useState<string | null>(null); const [n, setN] = useState(0);
-  useEffect(() => { let on = true; fn().then((d) => { if (keep) kept.set(keep, d); if (on) { setData(d); setError(null); } }, (e) => { if (on) setError(e.message); }); return () => { on = false; }; }, [...deps, n]);
-  return { data, error, setData, reload: () => setN((x) => x + 1) };
+  type Got = { of?: string; data: T | null; error: string | null; fresh: boolean }; const start = (): Got => ({ of: keep, data: (keep ? (kept.get(keep) as T) : null) ?? null, error: null, fresh: false });
+  const [got, setGot] = useState<Got>(start); const [n, setN] = useState(0); const edits = useRef(0); const cur = (g: Got) => (g.of === keep ? g : start()); const { data, error, fresh } = cur(got);
+  useEffect(() => { let on = true; const mine = era; const was = edits.current; fn().then((d) => {
+    if (mine !== era) return; if (was !== edits.current) { if (on) setN((x) => x + 1); return; } // changed here meanwhile, so this answer is older than what is shown
+    if (keep) kept.set(keep, d); if (on) setGot({ of: keep, data: d, error: null, fresh: true }); }, (e) => { if (on) setGot((g) => ({ ...cur(g), error: e.message })); }); return () => { on = false; }; }, [...deps, n]);
+  const setData = (v: T | null | ((was: T | null) => T | null)) => { edits.current++; setGot((g) => { const c = cur(g); const next = typeof v === 'function' ? (v as (was: T | null) => T | null)(c.data) : v; if (keep && next) kept.set(keep, next); return { ...c, data: next }; }); };
+  return { data, error, fresh, setData, reload: () => setN((x) => x + 1) };
 }
 const typed = new Map<string, unknown>();
 /** Something they are typing that must outlive its place on the page, such as when the design changes under it. Setting it back to its start forgets it. */
