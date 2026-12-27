@@ -2,6 +2,12 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.3.0
+
+- See how much of your AI plans is used, at the top of the chats page in every design. Tap it for each limit and when it starts again.
+- The Crew design no longer goes blank with some bots.
+- The voice button says when it is waiting for you to allow the microphone, and you can cancel or press it again.
+
 ## 0.2.0
 
 - Updating is a button now: More, Update. The new version is tried out on your computer first, and the old one stays if it does not run.

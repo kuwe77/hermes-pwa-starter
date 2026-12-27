@@ -61,7 +61,7 @@ Questions work the same way. Pick one of the answers Hermes offers, or type your
 
 - **Files.** What Hermes made for you. Send it any kind of file too.
 - **Calls and voice notes.** Through the ChatGPT sign-in Hermes already has.
-- **Usage.** Tokens by day, topic, bot and model.
+- **Usage.** How much of each AI plan is used, at the top of the chats page, plus tokens by day, topic, bot and model.
 - **Bots.** See, change, pause or add the bots in your Hermes.
 
 ### A PA that suggests, and waits for your yes

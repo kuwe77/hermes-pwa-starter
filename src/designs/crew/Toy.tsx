@@ -8,7 +8,8 @@ type Coat = keyof typeof COATS; type Build = [coat: Coat, body: number, hat: num
 /** The main bot always looks the same. Every other bot gets a build of its own from its id. */
 const CAST: Record<string, Build> = { default: ['butter', 0, 0] };
 const sum = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-const buildOf = (id: string): Build => { const n = sum(id); return CAST[id] ?? [(Object.keys(COATS) as Coat[])[n % 8], (n >> 3) % 6, (n >> 6) % 6]; };
+/** `n` fills all 32 bits, and a plain >> would read the larger half of them as negative. */
+export const buildOf = (id: string): Build => { const n = sum(id); return CAST[id] ?? [(Object.keys(COATS) as Coat[])[n % 8], (n >>> 3) % 6, (n >>> 6) % 6]; };
 export const coatOf = (id: string) => COATS[buildOf(id)[0]];
 
 /** Each body: its outline, where the lens sits, and where the top is. */

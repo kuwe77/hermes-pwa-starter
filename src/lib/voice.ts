@@ -1,12 +1,13 @@
 import { api } from './api.ts';
 import { hold } from './shell.ts';
-import { whereAllowed } from './push.ts';
+import { isIOS } from './push.ts';
 export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number }
-/** Records one voice note. iOS gives mp4, Chrome webm; both go up as they are. Null when they left before the microphone opened. */
+/** Records one voice note. iPhone gives mp4, Chrome webm; both go up as they are. Null when they left before the microphone opened. */
 export async function record(still: () => boolean = () => true): Promise<Recorder | null> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotFoundError');
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   if (!still()) { stream.getTracks().forEach((t) => t.stop()); return null; }
-  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported(t)); const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  const type = formats(navigator.userAgent).find((t) => MediaRecorder.isTypeSupported(t)); const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(1000); const m = meter(stream); const free = hold();
   const end = () => { free(); stream.getTracks().forEach((t) => t.stop()); m.close(); };
   let done = false; // a finished note must survive the screen letting go of it
@@ -17,7 +18,20 @@ export function meter(stream: MediaStream) {
   return { close: () => void ac.close().catch(() => {}), level: () => { an.getByteTimeDomainData(buf); let s = 0; for (const b of buf) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / buf.length) / 34); } };
 }
 export async function transcribe(b: Blob): Promise<string> { const f = new FormData(); f.append('audio', b, b.type.includes('webm') ? 'note.webm' : 'note.m4a'); return (await api<{ text: string }>('/api/voice/transcribe', { form: f })).text; }
-export const micError = (e: unknown) => { const n = (e as Error)?.name; return n === 'NotAllowedError' ? `Microphone is off for Hermes. Turn it on ${whereAllowed()}.` : n === 'NotFoundError' ? 'No microphone found.' : (e as Error)?.message || 'Could not start the microphone.'; };
+/** Chrome says yes to mp4 too, but what it puts inside is not what an m4a file normally holds. */
+export const formats = (ua: string) => { const mp4 = ['audio/mp4']; const webm = ['audio/webm;codecs=opus', 'audio/webm']; return /Chrome\//.test(ua) ? [...webm, ...mp4] : [...mp4, ...webm]; };
+/** Shown while the browser waits for an answer. A question that is missed would otherwise look like a dead button. */
+export const micAsk = () => (isIOS() ? 'Choose Allow to start' : 'Choose Allow at the top of the window');
+export function micError(e: unknown): string {
+  const { name = '', message = '' } = (e ?? {}) as Error;
+  if (name === 'NotFoundError') return 'No microphone found.';
+  if (name === 'NotReadableError') return 'Another app is using the microphone. Close it and try again.';
+  if (name !== 'NotAllowedError') return message || 'Could not start the microphone.';
+  if (isIOS()) return 'The microphone was not allowed. Press again and choose Allow. If nothing asks, close Hermes and open it again.';
+  if (/system/i.test(message)) return "This computer does not let your browser use the microphone. Allow it in the computer's privacy settings.";
+  if (/dismissed/i.test(message)) return 'The microphone was not allowed yet. Press again and choose Allow.';
+  return "The microphone is blocked for Hermes. Allow it in your browser's settings for this site.";
+}
 
 export type Said = { id: string; role: 'you' | 'assistant'; text: string };
 /** One phone call and everything it holds open. `over` is final: whatever is still on its way when they hang up is closed as it arrives. */
