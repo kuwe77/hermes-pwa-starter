@@ -13,6 +13,7 @@ test('words and files that did not go come back ahead of anything typed since', 
 });
 
 test('a voice note finished after they left lands in its own topic', () => {
+  edit('t:9', { text: 'one' }); addWords('t:9', 'two', true); addWords('t:9', 'three', true); assert.equal(draft('t:9').text, 'one two three'); edit('t:9', { text: 'a line\n' }); addWords('t:9', 'next', true); assert.equal(draft('t:9').text, 'a line\nnext'); edit('t:9', { text: '' });
   edit('t:2', { text: 'half a line' }); addWords('t:2', 'spoken words', true);
   assert.equal(g.localStorage.getItem('draft:t:2'), 'half a line spoken words'); assert.equal(draft('t:2').voiced, true); assert.equal(draft('t:3').text, '');
 });

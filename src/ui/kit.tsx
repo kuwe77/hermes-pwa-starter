@@ -88,6 +88,6 @@ export function forgetTyped(id: string) { if (typed.delete(id)) { guard(); typed
 export const forgetSettled = (c: { id: string; state: string }) => { if (c.state === 'done' || c.state === 'closed') { forgetTyped(`card:${c.id}`); forgetTyped(`edit:${c.id}`); } };
 onLive((e) => { if (e.type === 'card') forgetSettled(e.card); });
 /** Older Safari cannot grow a text box by itself. */
-export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, text: string) { useLayoutEffect(() => { const a = ref.current; if (!a || CSS.supports('field-sizing', 'content')) return; a.style.height = 'auto'; a.style.height = `${a.scrollHeight}px`; }, [ref, text]); }
+export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, text: string, /** Changes when its width does. */ width = '') { useLayoutEffect(() => { const a = ref.current; if (!a || CSS.supports('field-sizing', 'content')) return; a.style.height = 'auto'; a.style.height = `${a.scrollHeight}px`; }, [ref, text, width]); }
 export function useNow(ms: number, on = true) { const [n, set] = useState(Date.now); useEffect(() => { if (!on) return; const t = setInterval(() => set(Date.now()), ms); return () => clearInterval(t); }, [ms, on]); return n; }
 export async function copy(text: string) { try { await navigator.clipboard.writeText(text); return true; } catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } }

@@ -2,6 +2,12 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.6.1
+
+- The voice button stays beside Send, so you can speak again and add to what is already in the box.
+- Longer messages get the full width of the box on a phone.
+- A tall video fits the window on a computer, so you see all of it without scrolling.
+
 ## 0.6.0
 
 - Update with one tap at the bottom of the chats page. You see each step there, and the app opens again by itself.

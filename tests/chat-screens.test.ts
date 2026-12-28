@@ -29,6 +29,16 @@ test('a message that did not go out can be sent again or taken away', () => {
   place('/t/t%3A1'); assert.match(renderToStaticMarkup(h(Chat, { id: 't:1' })), /Try again<\/button><button[^>]*>Remove<\/button>/);
 });
 
+test('the voice button stays when something is typed, and nothing goes out while words are being written down', async () => {
+  const { draft, edit, useDrafts } = await import('../src/lib/draft.ts'); const show = () => (Object.assign(useDrafts.getInitialState(), useDrafts.getState()), renderToStaticMarkup(h(Chat, { id: 't:1' }))); const button = (out: string, label: string) => new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`).exec(out)?.[0];
+  place('/t/t%3A1'); assert.ok(button(show(), 'Voice note')); assert.ok(!button(show(), 'Send'));
+  edit('t:1', { text: 'First part' }); assert.ok(button(show(), 'Add by voice')); assert.doesNotMatch(button(show(), 'Add by voice')!, /disabled/); assert.doesNotMatch(button(show(), 'Send')!, /disabled/);
+  edit('t:1', { busy: 'Writing it down' }); assert.match(button(show(), 'Add by voice')!, /disabled/); assert.match(button(show(), 'Send')!, /disabled/); assert.match(show(), />Cancel<\/button>/);
+  // A recording that is not text yet stays in sight, also while Hermes works and next to another one.
+  given({ turns: { 't:1': { topicId: 't:1', state: 'working', startedAt: Date.now(), draft: '', steps: [], note: null } } }); edit('t:1', { busy: '', notes: [new Blob(['a'])] }); assert.match(show(), />Voice note not sent yet</); edit('t:1', { notes: [new Blob(['a']), new Blob(['b'])] }); assert.match(show(), />2 voice notes not sent yet</); given({ turns: {} });
+  edit('t:1', { text: '', notes: [] }); assert.equal(draft('t:1').text, '');
+});
+
 test('an older session is read only and has a way back', () => {
   place('/t/t%3A1?session=s1'); const old = renderToStaticMarkup(h(Chat, { id: 't:1' })); assert.match(old, /Back to now/); assert.doesNotMatch(old, /<textarea/);
   place('/t/t%3A1?at=5000'); const then = renderToStaticMarkup(h(Chat, { id: 't:1' })); assert.match(then, /Go to latest/); assert.doesNotMatch(then, /<textarea/);

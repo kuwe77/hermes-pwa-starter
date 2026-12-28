@@ -17,7 +17,7 @@ export function meter(stream: MediaStream) {
   const ac = new AudioContext(); const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize);
   return { close: () => void ac.close().catch(() => {}), level: () => { an.getByteTimeDomainData(buf); let s = 0; for (const b of buf) s += (b - 128) ** 2; return Math.min(1, Math.sqrt(s / buf.length) / 34); } };
 }
-export async function transcribe(b: Blob): Promise<string> { const f = new FormData(); f.append('audio', b, b.type.includes('webm') ? 'note.webm' : 'note.m4a'); return (await api<{ text: string }>('/api/voice/transcribe', { form: f })).text; }
+export async function transcribe(b: Blob, signal?: AbortSignal): Promise<string> { const f = new FormData(); f.append('audio', b, b.type.includes('webm') ? 'note.webm' : 'note.m4a'); return (await api<{ text: string }>('/api/voice/transcribe', { form: f, signal })).text; }
 /** Chrome says yes to mp4 too, but what it puts inside is not what an m4a file normally holds. */
 export const formats = (ua: string) => { const mp4 = ['audio/mp4']; const webm = ['audio/webm;codecs=opus', 'audio/webm']; return /Chrome\//.test(ua) ? [...webm, ...mp4] : [...mp4, ...webm]; };
 /** Shown while the browser waits for an answer. A question that is missed would otherwise look like a dead button. */
