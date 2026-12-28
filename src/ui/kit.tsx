@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type TouchEvent } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { ChevronLeft, X } from 'lucide-react';
@@ -16,12 +16,18 @@ export function Screen({ bar, children, pad = true, lay }: { bar: ReactNode; chi
 }
 /** Dialogs that are open, newest last. Everything behind the top one is inert, so notices have to be drawn inside it. */
 let layers: HTMLElement[] = []; const layerSubs = new Set<() => void>(); const setLayers = (n: HTMLElement[]) => { layers = n; layerSubs.forEach((f) => f()); };
-export function useDialog(ref: RefObject<HTMLDialogElement | null>) { useEffect(() => { const d = ref.current!; d.showModal(); setLayers([...layers, d]); return () => { setLayers(layers.filter((x) => x !== d)); d.close(); }; }, [ref]); }
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** This part of the page lies unseen under a chat. */
+export const Under = createContext(false);
+export function useDialog(ref: RefObject<HTMLDialogElement | null>, onClose?: () => void) {
+  // A chat opened over the page this belongs to, from an alert for one, so it must not stay on top of that chat.
+  const under = useContext(Under); useLayoutEffect(() => { if (under) onClose?.(); }, [under]);
+  useEffect(() => { const d = ref.current!; d.showModal(); setLayers([...layers, d]); return () => { setLayers(layers.filter((x) => x !== d)); d.close(); }; }, [ref]);
+}
+export function Sheet({ title, onClose, near, children }: { title: string; onClose: () => void; /** Opens over the button it belongs to, on a big screen. */ near?: DOMRect; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useDialog(ref);
+  useDialog(ref, onClose);
   // Drawn at the top of the page, so a sheet opened from a header does not take the header's colours.
-  return createPortal(<dialog ref={ref} className="sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}><header><h2>{title}</h2><button className="ib" aria-label="Close" onClick={onClose}><X size={22} /></button></header><div className="scroll">{children}</div></dialog>, document.body);
+  return createPortal(<dialog ref={ref} className={near ? 'sheet near' : 'sheet'} style={near && ({ '--from-r': `${Math.max(12, innerWidth - near.right)}px`, '--from-b': `${innerHeight - near.top + 10}px` } as CSSProperties)} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}><header><h2>{title}</h2><button className="ib" aria-label="Close" onClick={onClose}><X size={22} /></button></header><div className="scroll">{children}</div></dialog>, document.body);
 }
 /** Two-step button for anything public, paid or permanent. The second tap says what will happen. */
 export function Confirm({ text, yes, danger, onYes, onClose }: { text: string; yes: string; danger?: boolean; onYes: () => void; onClose: () => void }) {
@@ -64,9 +70,13 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], keep?: string)
   const setData = (v: T | null | ((was: T | null) => T | null)) => { edits.current++; setGot((g) => { const c = cur(g); const next = typeof v === 'function' ? (v as (was: T | null) => T | null)(c.data) : v; if (keep && next) kept.set(keep, next); return { ...c, data: next }; }); };
   return { data, error, fresh, setData, reload: () => setN((x) => x + 1) };
 }
-const typed = new Map<string, unknown>();
+const typed = new Map<string, unknown>(); const typedSubs = new Set<() => void>();
 /** Something they are typing that must outlive its place on the page, such as when the design changes under it. Setting it back to its start forgets it. */
-export function useTyped<T>(id: string, start: T) { const [v, set] = useState<T>(() => (typed.has(id) ? (typed.get(id) as T) : start)); return [v, (n: T) => { if (n === start) typed.delete(id); else typed.set(id, n); set(n); }] as const; }
+export function useTyped<T>(id: string, start: T) {
+  // Read from the one place, not copied: the same card can be on the list and in the chat over it.
+  const read = () => (typed.has(id) ? (typed.get(id) as T) : start); const v = useSyncExternalStore((f) => { typedSubs.add(f); return () => typedSubs.delete(f); }, read, read);
+  return [v, (n: T) => { if (n === start) typed.delete(id); else typed.set(id, n); typedSubs.forEach((f) => f()); }] as const;
+}
 /** Older Safari cannot grow a text box by itself. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, text: string) { useLayoutEffect(() => { const a = ref.current; if (!a || CSS.supports('field-sizing', 'content')) return; a.style.height = 'auto'; a.style.height = `${a.scrollHeight}px`; }, [ref, text]); }
 export function useNow(ms: number, on = true) { const [n, set] = useState(Date.now); useEffect(() => { if (!on) return; const t = setInterval(() => set(Date.now()), ms); return () => clearInterval(t); }, [ms, on]); return n; }

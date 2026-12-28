@@ -1,0 +1,66 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, ChevronDown, Clock, Cpu, Search } from 'lucide-react';
+import { api, ApiFail } from '../lib/api.ts';
+import { isWide } from '../lib/router.ts';
+import { toast, useApp } from '../lib/store.ts';
+import { Confirm, Empty, press, Sheet, Skeleton, Trouble, useLoad } from './kit.tsx';
+import { Logo } from './Limits.tsx';
+
+export interface Model { model: string; provider: string; /** What Hermes calls the service. */ name: string; label: string }
+type Choice = Pick<Model, 'model' | 'provider'>;
+const E = encodeURIComponent; const LAST = 'models-last'; const KEEP = 5;
+const id = (m: Choice) => `${m.provider}/${m.model}`;
+/** A model's name as people say it, and what sets it apart from its twin: a bigger memory or a date. */
+export function spoken(model: string): { name: string; tag: string } {
+  const tags: string[] = []; const off = (re: RegExp) => { m = m.replace(re, (_, t: string) => { tags.unshift(t.toUpperCase()); return ''; }); }; let m = model.split('/').pop()!;
+  off(/\[(\d+[mk])\]$/i); off(/-(\d+[mk])$/i); off(/-(\d{8})$/); const c = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/.exec(m);
+  return { name: c ? `${c[1][0].toUpperCase()}${c[1].slice(1)} ${c[2]}${c[3] ? `.${c[3]}` : ''}` : m, tag: tags.join(' ') };
+}
+/** Short enough for a list down the side. Hermes' own names say how it is paid for, which only matters when two of them would read the same. */
+export function services(options: Model[]): { id: string; name: string; models: Model[] }[] {
+  const all = new Map<string, Model[]>(); for (const o of options) all.set(o.provider, [...(all.get(o.provider) ?? []), o]);
+  const short = (p: string, name: string) => (/codex/.test(p) ? 'ChatGPT' : /^claude/.test(p) ? 'Claude Code' : name.replace(/\s*\(.*\)$/, '').split(' / ')[0]); const names = [...all].map(([p, l]) => short(p, l[0].name));
+  return [...all].map(([p, models], i) => ({ id: p, name: names.filter((n) => n === names[i]).length > 1 ? models[0].name : names[i], models }));
+}
+/** Whose model it is, for its mark. */
+export const maker = (m: Partial<Choice>) => { const s = `${m.provider ?? ''} ${m.model ?? ''}`.toLowerCase(); return /openrouter/.test(s) ? 'OpenRouter' : /claude|anthropic/.test(s) ? 'Claude' : /deepseek/.test(s) ? 'DeepSeek' : /codex|openai|\bgpt|chatgpt/.test(s) ? 'ChatGPT' : ''; };
+const lastOnes = (): string[] => { try { const l = JSON.parse(localStorage.getItem(LAST) ?? '[]'); return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+const remember = (...m: (Choice | null)[]) => { try { localStorage.setItem(LAST, JSON.stringify([...new Set([...m.filter((x) => !!x).map(id), ...lastOnes()])].slice(0, KEEP))); } catch {} };
+interface Offer { current: Choice | null; options: Model[] }
+
+/** Which model answers in this chat, in the message box. One tap to another one. */
+export function ModelKey({ topicId, tight }: { topicId: string; /** Someone is typing: the words get the room. */ tight: boolean }) {
+  const said = useApp((s) => s.topics?.find((t) => t.id === topicId)?.model ?? null); const started = useApp((s) => !!s.topics?.find((t) => t.id === topicId)?.sessionId); const synced = useApp((s) => s.synced);
+  const { data, setData, error, reload } = useLoad(() => (started ? api<Offer>(`/api/topics/${E(topicId)}/models`) : Promise.resolve(null)), [topicId, said, started, synced], `models:${topicId}`);
+  const key = useRef<HTMLButtonElement>(null); const [open, setOpen] = useState<{ near?: DOMRect } | null>(null);
+  const now = data?.current ?? (said ? { model: said, provider: '' } : null); const mark = now && maker(now); const say = now && spoken(now.model);
+  return <><button ref={key} type="button" className="modelkey" data-tight={tight || undefined} aria-label={say ? `Model: ${say.name} ${say.tag}`.trim() : 'Model'} aria-haspopup="dialog" title="Change model" {...press(() => { reload(); setOpen({ near: isWide() ? key.current!.getBoundingClientRect() : undefined }); })}>{mark ? <Logo name={mark} size={17} /> : <Cpu size={17} />}<span className="clip">{say?.name ?? 'Model'}</span><ChevronDown size={14} /></button>
+    {open && <Sheet title="Model" near={open.near} onClose={() => setOpen(null)}>{!started ? <Empty title="Say something first">Then you can choose the model for this chat.</Empty> : !data ? (error ? <Trouble error={error} retry={reload} /> : <Skeleton rows={6} h={46} />) : !data.options.length ? <Empty title="No models to pick from">Hermes is not offering any right now.</Empty> : <Models topicId={topicId} offer={data} typeFirst={!!open.near} onPick={(m) => { setData((d) => d && { ...d, current: m }); setOpen(null); }} onClose={() => setOpen(null)} />}</Sheet>}</>;
+}
+function Models({ topicId, offer, typeFirst, onPick, onClose }: { topicId: string; offer: Offer; typeFirst: boolean; onPick: (m: Choice) => void; onClose: () => void }) {
+  const { current, options } = offer; const [ask, setAsk] = useState<{ text: string; m: Model } | null>(null); const [busy, setBusy] = useState(''); const [q, setQ] = useState(''); const list = useRef<HTMLDivElement>(null); const find = useRef<HTMLInputElement>(null);
+  const groups = useMemo(() => services(options), [options]); const names = new Map(groups.map((g) => [g.id, g.name]));
+  // The few that are used in turn, with the one in use always among them. Worked out once, so nothing moves under a finger.
+  const [last] = useState(() => { const l = lastOnes().map((x) => options.find((o) => id(o) === x)).filter((x) => !!x); const cur = current && options.find((o) => id(o) === id(current)); return cur && !l.includes(cur) ? [cur, ...l] : l; });
+  const [tab, setTab] = useState(() => (last.length > 1 ? 'last' : groups.find((g) => g.id === current?.provider)?.id ?? groups[0].id));
+  // The dialog takes the focus when it opens, so this comes right after. On a phone it would only bring the keyboard up.
+  useEffect(() => { if (!typeFirst) return; const t = setTimeout(() => find.current?.focus()); return () => clearTimeout(t); }, []);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean); const from = words.length > 0 || tab === 'last';
+  /* "opus 5" means Opus 5, not Opus 4.5. */ const far = (m: Model) => !`${m.model} ${spoken(m.model).name}`.toLowerCase().includes(words.join(' '));
+  const shown = words.length ? options.filter((m) => { const s = `${m.model} ${spoken(m.model).name} ${m.name} ${names.get(m.provider)}`.toLowerCase(); return words.every((w) => s.includes(w)); }).sort((a, b) => Number(far(a)) - Number(far(b))) : tab === 'last' ? last : groups.find((g) => g.id === tab)?.models ?? [];
+  const pick = async (m: Model, confirm = false) => {
+    if (current && id(m) === id(current)) return onClose(); setBusy(id(m));
+    try { await api(`/api/topics/${E(topicId)}/model`, { json: { model: m.model, provider: m.provider, ...(confirm ? { confirm } : {}) } }); remember(m, current); onPick({ model: m.model, provider: m.provider }); }
+    catch (e) { if (e instanceof ApiFail && e.code === 'confirm') setAsk({ text: e.message, m }); else toast((e as Error).message, true); } setBusy('');
+  };
+  const strip = useRef<HTMLDivElement>(null); useEffect(() => { strip.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, []);
+  const show = (t: string) => { setTab(t); if (list.current) list.current.scrollTop = 0; };
+  const step = (e: KeyboardEvent) => { if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const all = [...(list.current?.querySelectorAll<HTMLElement>('button') ?? [])]; if (!all.length) return; e.preventDefault(); const at = all.indexOf(document.activeElement as HTMLElement); all[Math.min(all.length - 1, Math.max(0, at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); };
+  const Tab = ({ to, name, children }: { to: string; name: string; children: React.ReactNode }) => <button aria-pressed={tab === to} onClick={() => show(to)}>{children}<span>{name}</span></button>;
+  return <div className="models" data-find={words.length > 0 || undefined} onKeyDown={step}>
+    <label className="mfind"><Search size={18} aria-hidden="true" /><input type="search" aria-label="Find a model" placeholder="Find a model" ref={find} autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={q} onChange={(e) => { setQ(e.target.value); if (list.current) list.current.scrollTop = 0; }} onKeyDown={(e) => { if (e.key === 'Enter' && words.length && shown[0] && !busy && !e.nativeEvent.isComposing) { e.preventDefault(); void pick(shown[0]); } }} /></label>
+    {!words.length && <div className="mwho" ref={strip} role="group" aria-label="Service">{last.length > 1 && Tab({ to: 'last', name: 'Recent', children: <Clock size={17} /> })}{groups.map((g) => { const k = maker({ provider: g.id }); return <span key={g.id}>{Tab({ to: g.id, name: g.name, children: k ? <Logo name={k} size={17} /> : <Cpu size={17} /> })}</span>; })}</div>}
+    <div className="mlist scroll" ref={list} role="radiogroup" aria-label="Model">{shown.map((m) => { const on = !!current && id(m) === id(current); const s = spoken(m.model); return <button key={id(m)} role="radio" aria-checked={on} disabled={!!busy} onClick={() => void pick(m)}><span className="clip"><b>{s.name}</b>{s.tag && <span className="muted"> {s.tag}</span>}</span>{busy === id(m) ? <span className="sm muted">Switching</span> : from ? <span className="sm muted">{names.get(m.provider)}</span> : null}{on && <Check size={18} color="var(--accent-ink)" />}</button>; })}{!shown.length && <p className="muted">No model has that name.</p>}</div>
+    <p className="sm muted">Only this chat changes.</p>
+    {ask && <Confirm text={ask.text} yes={`Use ${spoken(ask.m.model).name}`} onYes={() => void pick(ask.m, true)} onClose={() => setAsk(null)} />}</div>;
+}

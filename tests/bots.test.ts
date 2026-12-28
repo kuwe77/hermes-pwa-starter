@@ -236,7 +236,7 @@ test('a tool inside a whole kit is not reported as off', async () => {
 
 test('a chat model is set on the chat itself, once, and asks before a dear one', async () => {
   const s = setup();
-  assert.deepEqual((await s.call('/api/topics/t:12/models')).json, { current: { model: 'gpt-a', provider: 'codex' }, options: [{ model: 'gpt-a', provider: 'codex', label: 'gpt-a (Codex)' }, { model: 'opus', provider: 'claude', label: 'opus (Claude)' }] });
+  assert.deepEqual((await s.call('/api/topics/t:12/models')).json, { current: { model: 'gpt-a', provider: 'codex' }, options: [{ model: 'gpt-a', provider: 'codex', name: 'Codex', label: 'gpt-a (Codex)' }, { model: 'opus', provider: 'claude', name: 'Claude', label: 'opus (Claude)' }] });
   assert.equal((await s.call('/api/topics/t:404/models')).status, 404);
   assert.equal((await s.call('/api/topics/t:9/model', 'POST', { model: 'opus', provider: 'claude' })).json.code, 'no_session');
   assert.equal((await s.call('/api/topics/t:12/model', 'POST', { model: 'opus', provider: 'codex' })).status, 400);

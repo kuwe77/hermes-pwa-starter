@@ -10,7 +10,7 @@ import { Zoom } from './Zoom.tsx';
 
 export function Viewer({ file, saved, onSave, onClose }: { file: { id: string; name: string; mime: string; kind: string }; saved?: boolean; onSave?: (v: boolean) => void; onClose: () => void }) {
   const raw = `/api/files/${file.id}/raw`; const html = /html/.test(file.mime); const pdf = /pdf/.test(file.mime);
-  const svg = /svg/.test(file.mime); const pic = file.kind === 'image' || svg; const box = useRef<HTMLDialogElement>(null); useDialog(box); const mine = { ...file, kind: pic ? 'image' : file.kind }; useInHand(mine);
+  const svg = /svg/.test(file.mime); const pic = file.kind === 'image' || svg; const box = useRef<HTMLDialogElement>(null); useDialog(box, onClose); const mine = { ...file, kind: pic ? 'image' : file.kind }; useInHand(mine);
   const texty = !html && !pic && (/^text\/|json|xml|javascript|yaml|csv/.test(file.mime) || /\.(md|txt|csv|json|ya?ml|log|ts|js|py|sh|sql|css)$/i.test(file.name));
   const [text, setText] = useState<string | null>(null); const [err, setErr] = useState('');
   useEffect(() => { if (texty) api(`/api/files/${file.id}/text`).then((r) => setText(r.text + (r.truncated ? '\n\n(Cut here. Download to see the rest.)' : '')), (e) => setErr(e.message)); }, [file.id, texty]);

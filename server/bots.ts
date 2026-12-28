@@ -374,7 +374,7 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
     const t = lane(c.req.param('id'));
     const [rows, now] = await Promise.all([modelRows(), ctx.gw.rpc<any>('session.info', { session_id: t.sessionId }).catch(() => null)]);
     const model = now?.model || t.model;
-    return c.json({ current: model ? { model, provider: now?.provider || rows.find((r) => r.models.includes(model))?.provider || '' } : null, options: rows.flatMap((r) => r.models.map((m) => ({ model: m, provider: r.provider, label: `${m} (${r.name})` }))) });
+    return c.json({ current: model ? { model, provider: now?.provider || rows.find((r) => r.models.includes(model))?.provider || '' } : null, options: rows.flatMap((r) => r.models.map((m) => ({ model: m, provider: r.provider, name: r.name, label: `${m} (${r.name})` }))) });
   });
   app.post('/api/topics/:id/model', async (c) => {
     const t = lane(c.req.param('id')); const input = await body(c); const model = String(input.model ?? ''); const provider = String(input.provider ?? '');

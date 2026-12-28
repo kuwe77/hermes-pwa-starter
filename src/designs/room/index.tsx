@@ -12,6 +12,7 @@ import { useApp } from '../../lib/store.ts';
 import { clock, full, took, when } from '../../lib/time.ts';
 import { CardView, Snooze } from '../../ui/CardView.tsx';
 import { Bar, Screen, Skeleton, Trouble } from '../../ui/kit.tsx';
+import { Stack } from '../../ui/Stack.tsx';
 import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
@@ -122,7 +123,7 @@ function RoomFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Fra
   const was = useRef<Side>('chats'); const now = sideOf(path, topic); const side: Side = now ?? (was.current || 'chats'); was.current = side;
   return <div className="app room" data-note={banner ? true : undefined} data-bare={bare || undefined} data-col={wide && side ? '' : undefined}>{wide && banner}
     {wide && <Rail path={path} topic={topic} waiting={waiting} chats={side === 'chats'} />}{wide && side && <aside className="rside">{side === 'more' ? <Places path={path} /> : <Room topic={topic} path={path} desk />}</aside>}
-    <main>{!wide && banner}{page ?? chat ?? (wide ? waiting ? <Asks beside /> : <Day /> : <Room />)}</main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
+    <main>{!wide && banner}{page ?? <Stack wide={wide} chat={chat} rest={waiting ? <Asks beside /> : <Day />} list={<Room />} />}</main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
 }
 
 /** Everything waiting on them: the first one is open to answer, the rest wait behind it as lines. */

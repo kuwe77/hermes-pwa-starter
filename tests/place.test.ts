@@ -7,12 +7,12 @@ import { renderToStaticMarkup as draw } from 'react-dom/server';
 const g = globalThis as any; const put = (k: string, value: unknown) => Object.defineProperty(g, k, { configurable: true, writable: true, value });
 /** One scrolling page, a history that works, and nothing else. */
 class Box { scrollTop = 0; scrollLeft = 0; clientHeight = 800; children: Box[] = []; items: { id: string; y: number }[] = []; full: number; feed: boolean; constructor(full: number, feed = false) { this.full = full; this.feed = feed; }
-  get scrollHeight() { return this.full; } closest() { return null; } matches(s: string) { return s === '.scroll' || (s === '.feed' && this.feed); }
+  under = false; get scrollHeight() { return this.full; } closest(s: string) { return s === '[data-under]' && this.under ? {} : null; } matches(s: string) { return s === '.scroll' || (s === '.feed' && this.feed); }
   getBoundingClientRect() { return { top: 100, bottom: 900 }; }
   item = (i: { id: string; y: number }) => ({ dataset: { re: i.id }, getBoundingClientRect: () => ({ top: 100 + i.y - this.scrollTop, bottom: 200 + i.y - this.scrollTop }) });
   querySelectorAll() { return this.items.map(this.item); } querySelector(s: string) { const i = this.items.find((x) => s.includes(`"${x.id}"`)); return i ? this.item(i) : null; } }
 let shown: Box[] = []; let watchers: (() => void)[] = []; const heard = new Map<string, Set<(e?: unknown) => void>>();
-put('document', { ...g.document, querySelectorAll: () => shown, querySelector: () => ({}) }); put('CSS', { escape: (s: string) => s });
+put('document', { ...g.document, querySelectorAll: (s: string) => (s.startsWith('[data-under]') ? shown.filter((b) => b.under) : shown), querySelector: () => ({}) }); put('CSS', { escape: (s: string) => s });
 class Watch { f: () => void; constructor(f: () => void) { this.f = f; } observe() { watchers.push(this.f); } disconnect() { watchers = watchers.filter((x) => x !== this.f); } }
 put('ResizeObserver', Watch); put('MutationObserver', Watch);
 put('addEventListener', (n: string, f: () => void) => { if (!heard.has(n)) heard.set(n, new Set()); heard.get(n)!.add(f); }); put('removeEventListener', (n: string, f: () => void) => heard.get(n)?.delete(f));
@@ -54,3 +54,13 @@ test('a tab, filter or search is still chosen after Back, and gone on a new visi
   back(); back(); assert.equal(returned(), true); forgetStays(); assert.equal(returned(), false); assert.match(draw(h(Tab)), />on</);
 });
 test('Back from a page opened by an alert goes to its parent', () => { while (at) back(); const n = list.length; list[0].state = { k: 'first', d: 0 }; back('/more'); assert.equal(g.location.pathname, '/more'); assert.equal(at, 0); assert.ok(n >= 1); });
+test('a list that stayed under the chat is left exactly as it is', () => {
+  const home = new Box(3000); see(home); home.scrollTop = 300; go('/t/x'); const chat = new Box(5000, true); home.under = true; see(chat, home); chat.scrollTop = 4200;
+  // Rows above moved meanwhile and the browser kept what was on screen in place.
+  home.scrollTop = 340; back(); home.under = false; see(home); assert.equal(home.scrollTop, 340); grow(); assert.equal(home.scrollTop, 340); assert.equal(returned(), true); say('touchstart');
+});
+test('a list that was drawn anew under the chat is put back like any other', () => {
+  const home = new Box(3000); see(home); home.scrollTop = 500; go('/t/x'); const chat = new Box(5000, true); home.under = true; see(chat, home);
+  go('/t/pa'); see(new Box(900)); back(); const anew = new Box(3000); anew.under = true; see(new Box(5000, true), anew); assert.equal(anew.scrollTop, 0);
+  back(); anew.under = false; see(anew); assert.equal(anew.scrollTop, 500); say('touchstart');
+});

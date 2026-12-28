@@ -2,6 +2,11 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.4.0
+
+- Choose the model right in the message box: the ones you used last, one service at a time, or search.
+- On a phone, going back from a chat shows the same list in the same place, without a jump.
+
 ## 0.3.0
 
 - See how much of your AI plans is used, at the top of the chats page in every design. Tap it for each limit and when it starts again.

@@ -36,8 +36,9 @@ export function screenRoom(w: { iosApp: boolean; width: number; height: number; 
   const turned = w.width > w.height; const W = turned ? Math.max(w.screenW, w.screenH) : Math.min(w.screenW, w.screenH); const H = turned ? Math.min(w.screenW, w.screenH) : Math.max(w.screenW, w.screenH);
   return w.iosApp && Math.abs(W - w.width) < 1 && H > w.height && H - w.height <= 100 ? H : w.height;
 }
-export function roomLeft(v: { height: number; offsetTop: number; scale: number }, full: number, real = full): { vh: number; kb: number; typing: boolean } | null {
-  if (v.scale > 1.01) return null;
+/** `field`: a text box is in use. Without one the keyboard is on its way out, and the page takes its full height at once instead of jumping when it is gone. */
+export function roomLeft(v: { height: number; offsetTop: number; scale: number }, full: number, real = full, field = true): { vh: number; kb: number; typing: boolean } | null {
+  if (v.scale > 1.01) return null; if (!field && v.height < full - 120) v = { height: full, offsetTop: 0, scale: 1 };
   const typing = v.height < full - 120;
   return { vh: !typing && real > full ? real : v.height, kb: Math.max(0, Math.round(full - v.height - v.offsetTop)), typing };
 }

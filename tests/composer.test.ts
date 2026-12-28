@@ -34,6 +34,8 @@ test('the keyboard lifts the page, pinching to zoom does not', () => {
   assert.deepEqual(roomLeft({ height: 508, offsetTop: 0, scale: 1 }, 844), { vh: 508, kb: 336, typing: true });
   assert.deepEqual(roomLeft({ height: 508, offsetTop: 100, scale: 1 }, 844), { vh: 508, kb: 236, typing: true });
   assert.equal(roomLeft({ height: 422, offsetTop: 0, scale: 2 }, 844), null);
+  // Leaving a chat with the keyboard up: the next page does not wait for it to slide away.
+  assert.deepEqual(roomLeft({ height: 508, offsetTop: 100, scale: 1 }, 844, 844, false), { vh: 844, kb: 0, typing: false }); assert.equal(roomLeft({ height: 422, offsetTop: 0, scale: 2 }, 844, 844, false), null);
   // iOS measured the page 59 short of the screen: fill it, but never while they type.
   assert.equal(roomLeft({ height: 793, offsetTop: 0, scale: 1 }, 793, 852)!.vh, 852);
   assert.deepEqual(roomLeft({ height: 457, offsetTop: 0, scale: 1 }, 793, 852), { vh: 457, kb: 336, typing: true });

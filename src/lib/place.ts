@@ -1,24 +1,26 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 /** How far a page was scrolled. In a chat, where things above can still grow, it is the message at the top and how far that one had moved. */
-interface Spot { top: number; left: number; id?: string; off?: number }
+interface Spot { top: number; left: number; id?: string; off?: number; /** Which one it was. */ el?: WeakRef<Element> }
 /** What a page looked like, kept with its own entry in the browser's history, so Back finds it as they left it. A new visit starts fresh. In memory only. */
 interface Stay { spots: Map<string, Spot>; said: Map<string, unknown> }
 const MOST = 60; const NEAR_END = 90; const PATIENCE = 4000;
-const stays = new Map<string, Stay>(); let now = ''; let back = false; /** The chat has yet to be put back. */ let feed = false; let old = new WeakSet<Element>(); let letGo = () => {};
+const stays = new Map<string, Stay>(); let now = ''; let back = false; /** The chat has yet to be put back. */ let feed = false; let old = new WeakSet<Element>(); let kept = new WeakSet<Element>(); let letGo = () => {};
 const stay = (k: string) => { let s = stays.get(k); if (!s) { stays.set(k, (s = { spots: new Map(), said: new Map() })); if (stays.size > MOST) stays.delete(stays.keys().next().value!); } return s; };
 
-/** Everything that scrolls on the page. Sheets are drawn elsewhere and close by themselves. */
+const SCROLLS = '.app .scroll, .app .chips, .app .crewline';
+/** Everything that scrolls on the page. A list lying under a chat never went away, so it is left alone.
+    Sheets are drawn elsewhere and close by themselves. */
 function boxes(): [string, HTMLElement, last: boolean][] {
-  const n = new Map<string, number>(); const all = [...document.querySelectorAll<HTMLElement>('.app .scroll, .app .chips, .app .crewline')].map((el): [string, HTMLElement] => {
+  const n = new Map<string, number>(); const all = [...document.querySelectorAll<HTMLElement>(SCROLLS)].filter((el) => !el.closest('[data-under]')).map((el): [string, HTMLElement] => {
     const kind = `${el.closest('aside') ? 'side' : 'main'} ${el.matches('.feed') ? 'feed' : el.matches('.scroll') ? 'scroll' : 'strip'}`; const i = n.get(kind) ?? 0; n.set(kind, i + 1); return [`${kind} ${i}`, el];
   });
   const page = all.findLast(([k]) => k.startsWith('main') && !k.includes('strip'))?.[1]; return all.map(([k, el]) => [k, el, el === page]);
 }
 /** Just before the page goes away. */
 export function leave() {
-  letGo(); back = false; old = new WeakSet(); const spots = new Map<string, Spot>();
+  letGo(); back = false; old = new WeakSet(); kept = new WeakSet(document.querySelectorAll(`[data-under] :is(${SCROLLS})`)); const spots = new Map<string, Spot>();
   for (const [k, el] of boxes()) {
-    old.add(el); if (!k.includes('feed')) { if (el.scrollTop > 0 || el.scrollLeft > 0) spots.set(k, { top: el.scrollTop, left: el.scrollLeft }); continue; }
+    old.add(el); if (!k.includes('feed')) { if (el.scrollTop > 0 || el.scrollLeft > 0) spots.set(k, { top: el.scrollTop, left: el.scrollLeft, el: new WeakRef(el) }); continue; }
     if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END) continue; // at the newest line, and that is where it opens anyway
     const edge = el.getBoundingClientRect().top; const first = [...el.querySelectorAll<HTMLElement>('[data-re]')].find((x) => x.getBoundingClientRect().bottom > edge); spots.set(k, { top: el.scrollTop, left: 0, ...(first ? { id: first.dataset.re, off: first.getBoundingClientRect().top - edge } : {}) });
   }
@@ -38,7 +40,7 @@ export function hold() {
   const put = () => {
     for (const [k, el, page] of boxes()) {
       // A list that stayed on screen beside the page is where they want it now.
-      const s = spots.get(k); if (!s || (old.has(el) && !page)) continue;
+      const s = spots.get(k); if (!s || (kept.has(el) && s.el?.deref() === el) || (old.has(el) && !page)) continue;
       for (const x of [el, ...el.children]) if (!seen.has(x)) { seen.add(x); sizes.observe(x); }
       if (s.id === undefined) { if (el.scrollTop !== s.top) el.scrollTop = s.top; if (el.scrollLeft !== s.left) el.scrollLeft = s.left; continue; }
       const at = el.querySelector(`[data-re="${CSS.escape(s.id)}"]`); if (!at) { missing.add(el); continue; }
