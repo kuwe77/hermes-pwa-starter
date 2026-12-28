@@ -12,12 +12,17 @@ export async function fetchShell(): Promise<boolean> {
     await Promise.all([...new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g))].map(async (u) => { if (await c.match(u)) return; const a = await fetch(u); if (!a.ok || a.headers.get('content-type')?.includes('text/html')) throw new Error(u); await c.put(u, a); })); await c.put('/', r); return true;
   } catch { return false; }
 }
+const packs = new Set<() => void>(); export const beforeRestart = (f: () => void) => { packs.add(f); };
+/** The page starts again, with what lives only in it packed first. */
+export function restart() { for (const f of packs) try { f(); } catch { /* the page still has to start */ } location.reload(); }
 /** While a voice note is being recorded the page stays as it is. */
 let held = 0;
 export function hold(): () => void { held++; let on = true; return () => { if (on) held--; on = false; }; }
+/** Nothing is typed, open or on its way, so the page can start again without taking anything from them. */
+export const settled = () => !(held || holding() || location.pathname.startsWith('/call/') || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select'));
 /** Right after opening, with nothing typed or open, the new build can take over by itself. Once per build, so a page that keeps coming back old cannot go round in circles. */
 export async function moveTo(build: string): Promise<boolean> {
-  const got = await fetchShell(); if (!got || held || holding() || performance.now() > 15_000 || location.pathname.startsWith('/call/') || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) return false;
+  const got = await fetchShell(); if (!got || performance.now() > 15_000 || !settled()) return false;
   try { if (sessionStorage.getItem('moved') === build) return false; sessionStorage.setItem('moved', build); } catch { return false; }
-  location.reload(); return true;
+  restart(); return true;
 }

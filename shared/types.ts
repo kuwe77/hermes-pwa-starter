@@ -93,6 +93,8 @@ export interface Card {
   poll?: Poll;
   /** The card takes a typed answer. `sends` means the text goes out as soon as it is submitted. */
   reply?: { actionId: string; placeholder: string; sends: boolean };
+  /** Words of their own can go along with one button. They arrive as `input.text` of that press. `label` and `confirm` replace the button's own once something is typed, `text` is what the box starts with. */
+  note?: { actionId: string; placeholder: string; label?: string; confirm?: string; text?: string };
   /** Its first alert may come in quiet hours. */
   urgent?: boolean;
   /** What sort of thing it is, when the source has several. */

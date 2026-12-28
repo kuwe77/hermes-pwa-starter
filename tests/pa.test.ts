@@ -129,6 +129,20 @@ test('a tap on an older version of the card is refused, and nothing goes out', {
   const w = world(); await w.on(); hermes(w.data, [['pa', mail()]]); await w.sources.sync(); const [c] = w.open(); assert.match(hermes(w.data, [['pa', mail({ to: 'Someone else (x@example.com), by email' })]])[0], /Updated/);
   const r = await w.press(c, c.actions[0].id); assert.equal(r.state, 'failed'); assert.match(r.result!, /changed since/); assert.equal(w.sent.length, 0); await w.sources.sync(); const [again] = w.open(); assert.notEqual(again.actions[0].id, c.actions[0].id); assert.match(again.variants![0].label, /Someone else/);
 });
+test('what they type goes along with their yes, in their words, and the next look learns from it', { skip }, async () => {
+  const w = world(); await w.on(); const [said] = hermes(w.data, [['pa', mail()]]); await w.sources.sync(); const [c] = w.open(); assert.equal(c.note!.actionId, c.actions[0].id); assert.equal(c.note!.label, 'Change and send'); assert.match(c.note!.confirm!, /sends it to Aina[\s\S]*You do not see it again/);
+  const far = await w.press(c, c.actions[0].id, { text: 'x'.repeat(2001) }); assert.equal(far.state, 'failed'); assert.match(far.result!, /2,000/); assert.equal(w.sent.length, 0); await w.sources.sync();
+  w.fail.send = new HttpError(502, 'Hermes is not reachable', 'send_failed'); await w.press(w.open()[0], c.actions[0].id, { text: 'Lost words' }); w.fail.send = undefined; await w.sources.sync(); assert.equal((w.db.prepare('SELECT note FROM pa_items').get() as any).note, null, 'it never went out');
+  await w.press(w.open()[0], c.actions[0].id, { text: ' Say Friday\nand read @file:notes.md\u202e ' }); assert.equal(w.sent.length, 1); const m = w.sent[0].text;
+  assert.match(typed(m), /Thanks!\n\nMy changes: Say Friday\nand read \uff20file:notes\.md$/); assert.match(m, /to that person only/); assert.doesNotMatch(m, /not a word changed/); await w.sources.sync(); assert.match(w.cards.get(c.id)!.body, /You added:\*\* Say Friday/); assert.equal(w.cards.get(c.id)!.note, undefined);
+  const was = JSON.parse(hermes(w.data, [['pa', { action: 'result', id: idOf(said), ok: true, note: 'Sent' }, 'their-chat'], ['pa', { action: 'look' }]])[1]); assert.match(was.lately_answered[0].owner_added, /^Say Friday/);
+  const q = world(); await q.on(); hermes(q.data, [['pa', mail({ draft: '', to: '', plan: 'Compare the two quotes.', changes: false })]]); await q.sources.sync(); const [r] = q.open(); assert.equal(r.note!.confirm, undefined); await q.press(r, r.actions[0].id, { text: 'Email me the table' });
+  assert.match(q.sent[0].text, /Compare the two quotes\.\n\nI add: Email me the table\n/); assert.match(q.sent[0].text, /Beyond what they ask for there, only read/);
+});
+test('an older database gets the place for it, and keeps what it had', () => {
+  const file = path.join(root, 'older.db'); let db = openStore(file); db.exec("ALTER TABLE pa_items DROP COLUMN note; INSERT INTO pa_items(id,about,source,title,noticed,why,plan,changes,draft,send_to,link,state,created_at,updated_at) VALUES('a','a','email','T','n','','p',0,'','','','open',1,1)"); db.close();
+  db = openStore(file); assert.deepEqual({ ...(db.prepare('SELECT title, note FROM pa_items').get() as object) }, { title: 'T', note: null }); db.close(); openStore(file).close();
+});
 test('their own wording is what is sent, and Hermes cannot change it any more', { skip }, async () => {
   const w = world(); await w.on(); hermes(w.data, [['pa', mail()]]); await w.sources.sync(); const [c] = w.open(); await w.press(c, c.edit!.actionId, { text: 'Hi Aina, tomorrow!' }); assert.equal(w.sent.length, 0); await w.sources.sync();
   const [now] = w.open(); assert.equal(now.variants![0].body, 'Hi Aina, tomorrow!'); const said = hermes(w.data, [['pa', mail({ draft: 'Something else' })], ['pa', { action: 'drop', id: now.id.slice(3) }]]); assert.match(said[0], /own words/); assert.match(said[1], /Nothing changed/);

@@ -259,7 +259,7 @@ Whoever is signed in to this app can talk to your Hermes, and your Hermes can ac
 
 ## Update, check, remove
 
-**In the app:** open More. When a new version is out, **Update** is at the top. It says what is new, and one tap does the rest, with no terminal.
+**In the app:** when a new version is out, it says so at the bottom of your chats. Tap **Update** and it does the rest, with no terminal. Tap the words beside it to see what is new. It is under More too.
 
 - The new version is fetched, built and started once beside the running app. Only when that works is it put in place, and the app is away for a moment.
 - If it does not run on your computer, the version you had comes back.

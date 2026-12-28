@@ -13,6 +13,7 @@ import { Wave } from '../ui/Wave.tsx';
 import { holds } from '../../shared/pa.ts';
 import { DesignKey } from '../designs/index.tsx';
 import { LimitsKey } from '../ui/Limits.tsx';
+import { UpdateBar } from '../ui/UpdateBar.tsx';
 
 export const asks = (c: Card) => c.source === 'question' || c.source === 'approval';
 export const topicTo = (id: string) => `/t/${encodeURIComponent(id)}`;
@@ -61,6 +62,6 @@ export function TopicList() {
     <div className="scroll"><div className="home"><LimitsKey />
       {n > 0 && <>{live && <CardView key={live.id} card={live} showTopic />}{(next.length > 0 || n > 1) && <div className="asks">{next.map((c) => <a key={c.id} className="row" {...link(`/inbox?card=${encodeURIComponent(c.id)}`)}><span className="mid"><b className="clip">{c.title}</b><span className="sm clip">{[c.topicId && names.get(c.topicId), when(c.createdAt)].filter(Boolean).join(', ')}</span></span><ChevronRight size={18} /></a>)}{n > next.length + (live ? 1 : 0) && <a className="all" {...link('/inbox')}><span>See everything waiting on you</span><span className="count">{n}</span></a>}</div>}</>}
       <nav className="pane" aria-label="Topics" data-walk="">{!topics ? <div style={{ padding: 16 }}><Skeleton rows={9} /></div> : topics.length ? topics.map((t) => <TopicRow key={t.id} t={t} />) : <FirstChat mark />}</nav>{topics && <PutAway n={topics.length} />}
-    </div></div>
+    </div></div><UpdateBar />
   </section>;
 }

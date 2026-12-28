@@ -35,6 +35,8 @@ export function openStore(file = path.join(DATA_DIR, 'app.db')): DatabaseSync {
     CREATE INDEX IF NOT EXISTS pa_items_about ON pa_items(about);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, device_id TEXT, action TEXT NOT NULL, detail TEXT);
   `);
+  // Added in 0.6.0: what they typed along with a yes.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('pa_items') WHERE name='note'").get()) db.exec('ALTER TABLE pa_items ADD COLUMN note TEXT');
   return db;
 }
 

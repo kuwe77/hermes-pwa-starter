@@ -11,9 +11,9 @@ import { MINE, moveTo } from './shell.ts';
 export interface Feed { items: TimelineItem[]; before: number | null; loaded: boolean; error: string | null; tail?: number; stale?: boolean }
 interface State {
   me: Me | null; signedOut: boolean; link: LinkState | 'offline'; topics: Topic[] | null; feeds: Record<string, Feed>; turns: Record<string, LiveTurn>;
-  open: Card[] | null; events: HookEvent[]; toasts: { id: number; text: string; bad?: boolean }[]; pulses: Record<string, number>; cronTick: number; botTick: number; synced: number; newBuild: boolean;
+  open: Card[] | null; events: HookEvent[]; toasts: { id: number; text: string; bad?: boolean }[]; pulses: Record<string, number>; cronTick: number; botTick: number; synced: number; newBuild: boolean; /** The chats page says that there is an update. */ homeBar: boolean;
 }
-export const useApp = create<State>(() => ({ me: null, signedOut: false, link: 'connecting', topics: null, feeds: {}, turns: {}, open: null, events: [], toasts: [], pulses: {}, cronTick: 0, botTick: 0, synced: 0, newBuild: false }));
+export const useApp = create<State>(() => ({ me: null, signedOut: false, link: 'connecting', topics: null, feeds: {}, turns: {}, open: null, events: [], toasts: [], pulses: {}, cronTick: 0, botTick: 0, synced: 0, newBuild: false, homeBar: false }));
 const set = useApp.setState, get = useApp.getState;
 
 let tid = 0;

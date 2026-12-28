@@ -124,11 +124,11 @@ Tetapan ada di `.hermes-pwa/config.json` dalam home folder kau, dan log ada di `
 
 ## Bila ada versi baru
 
-Buka More dalam app. Kalau ada versi baru, **Update** keluar paling atas. Tekan, baca apa yang baru, dan tekan **Update now**. Ia ambil beberapa minit, dan app hilang sekejap dekat hujung. Kalau versi baru tak jalan dekat komputer kau, versi lama balik sendiri.
+Kalau ada versi baru, ia keluar di bawah senarai chat kau. Tekan **Update** di situ. Kalau nak baca apa yang baru dulu, tekan tulisan di sebelahnya. Ia ambil beberapa minit, dan app hilang sekejap dekat hujung. Kalau versi baru tak jalan dekat komputer kau, versi lama balik sendiri.
 
 Kalau kau atau Hermes kau pernah ubah app ni, ada butang untuk suruh Hermes masukkan versi baru, supaya perubahan kau tak hilang.
 
-Tak nampak Update dalam More? Biasanya sebab kau dah pakai versi terbaru. Nak pastikan, buka More, Settings, **This app**. Kalau dalam Settings tak ada "This app", app kau dari sebelum versi 0.2.0. Hantar ni kepada Hermes kau sekali je, dalam chat peribadi, dan lepas tu ia akan ada:
+Tak nampak apa-apa di situ, dan tak ada Update dalam More? Biasanya sebab kau dah pakai versi terbaru. Nak pastikan, buka More, Settings, **This app**. Kalau dalam Settings tak ada "This app", app kau dari sebelum versi 0.2.0. Hantar ni kepada Hermes kau sekali je, dalam chat peribadi, dan lepas tu ia akan ada:
 
 ```text
 Update Hermes PWA aku. Dalam folder hermes-pwa-starter di home folder aku, jalankan "git pull --ff-only", lepas tu "npm run app:install". Kalau plugin hermes-pwa ada dalam folder plugins kau, jalankan "npm run plugin" juga. Kalau ada langkah yang gagal, berhenti dan bagitahu aku. Jangan padam atau undo apa-apa.

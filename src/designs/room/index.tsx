@@ -17,6 +17,7 @@ import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { LimitsKey } from '../../ui/Limits.tsx';
+import { UpdateBar } from '../../ui/UpdateBar.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
 import { useToday } from '../../screens/Today.tsx';
 import { DayLine } from '../../ui/DayLine.tsx';
@@ -95,7 +96,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
     <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<div className="tallies"><p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p>{!desk && <LimitsKey />}</div></div>
     <div className="scroll" ref={list}><div className="talk">{lost[0] && <One look="hermes" mood="ask" seed="lost" name="Hermes" bot says={words(lost[0])}><Answer c={lost[0]} more={lost.length - 1} /></One>}
         {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t, b }) => (t ? <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic || (t.kind === 'pa' && path === '/pa')} /> : <Mate key={`bot:${b!.id}`} b={b!} look={look(`bot:${b!.id}`)} here={path === `/bots/${E(b!.id)}`} />))}</nav> : lost[0] ? null : <FirstChat />}
-        {topics && <PutAway n={topics.length} />}</div></div>{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;
+        {topics && <PutAway n={topics.length} />}</div></div><UpdateBar />{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;
 }
 
 function Dock({ path, topic, waiting }: { path: string; topic: string | null; waiting: number }) {

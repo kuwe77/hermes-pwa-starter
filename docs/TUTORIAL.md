@@ -124,11 +124,11 @@ The settings are in `.hermes-pwa/config.json` in your home folder, and the log i
 
 ## When there is a new version
 
-Open More in the app. When a new version is out, **Update** is at the top. Tap it, read what is new, and tap **Update now**. It takes a few minutes, and the app is away for a moment near the end. If the new version does not run on your computer, the old one comes back by itself.
+When a new version is out, it says so at the bottom of your chats. Tap **Update** there. Tap the words beside it first if you want to read what is new. It takes a few minutes, and the app is away for a moment near the end. If the new version does not run on your computer, the old one comes back by itself.
 
 If you or your Hermes changed the app, there is a button to let Hermes bring the new version in instead, so that your changes stay.
 
-No Update in More? Then you most likely have the newest version. To check, open More, Settings, **This app**. If Settings has no "This app", yours is from before version 0.2.0. Send this to your Hermes once, in your private chat, and it is there from then on:
+Nothing there, and no Update in More? Then you most likely have the newest version. To check, open More, Settings, **This app**. If Settings has no "This app", yours is from before version 0.2.0. Send this to your Hermes once, in your private chat, and it is there from then on:
 
 ```text
 Update my Hermes PWA. In the hermes-pwa-starter folder in my home folder, run "git pull --ff-only" and then "npm run app:install". If the hermes-pwa plugin is in your plugins folder, run "npm run plugin" too. If a step fails, stop and tell me. Do not delete or undo anything.

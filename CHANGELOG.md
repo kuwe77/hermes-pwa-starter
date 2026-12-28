@@ -2,6 +2,12 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.6.0
+
+- Update with one tap at the bottom of the chats page. You see each step there, and the app opens again by itself.
+- Type your own words on a PA suggestion before you tap Do it or Send it. Hermes takes them along.
+- What you were typing on a card is still there after the app opens again.
+
 ## 0.5.0
 
 - Set how hard the model thinks, from Off to Max, right under the list of models. It counts for that one chat only.

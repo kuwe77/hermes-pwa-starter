@@ -193,6 +193,8 @@ class PA:
         except (OSError, ValueError, AttributeError):
             language = ""
         short = lambda r, *more: {k: r[k] for k in ("id", "about", "title", *more) if r[k]}  # noqa: E731
+        # What they typed along with a yes shows what a suggestion lacked. An app from before 0.6.0 has no such column.
+        added = lambda r: {"owner_added": r["note"][:200]} if r.get("note") else {}  # noqa: E731
         return json.dumps({
             "now": time.strftime("%A %Y-%m-%d %H:%M %z"),
             "last_look": time.strftime("%Y-%m-%d %H:%M", time.localtime(json.loads(was[0])["at"] / 1000)) if was else None,
@@ -201,8 +203,8 @@ class PA:
             "in_the_owners_words": s.get("more") or "",
             "write_in": language or "the language the owner uses with you",
             "waiting_for_an_answer": [short(r, "plan") for r in rows if r["state"] == "open"],
-            "being_done": [{k: r[k] for k in ("about", "title")} for r in rows if r["state"] in ("sent", "unknown")],
-            "lately_answered": [{**short(r), "answer": r["reason"] or ("put away" if r["state"] == "no" else "yes")} for r in rows if r["state"] in ("done", "failed", "no") and r["reason"] != "never"][:40],
+            "being_done": [{**{k: r[k] for k in ("about", "title")}, **added(r)} for r in rows if r["state"] in ("sent", "unknown")],
+            "lately_answered": [{**short(r), "answer": r["reason"] or ("put away" if r["state"] == "no" else "yes"), **added(r)} for r in rows if r["state"] in ("done", "failed", "no") and r["reason"] != "never"][:40],
             "never_again": [short(r) for r in rows if r["reason"] == "never"],
             "room_for": self.room(rows, t),
         }, ensure_ascii=False)

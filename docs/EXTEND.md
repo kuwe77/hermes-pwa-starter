@@ -86,6 +86,7 @@ What else a card can hold is in `Card` in `shared/types.ts`:
 | --- | --- |
 | `poll` | Choices to tick. The press arrives with `actionId` `vote` and `input.optionIds`. |
 | `reply` | A box to type an answer. The words are in `input.text`. |
+| `note` | A box to add something to one button, named by its `actionId`. The words are in `input.text` of that press. |
 | `variants` | Several versions of a text to pick from. |
 | `edit` | A sheet to change the words before you say yes. |
 | `confirm` on a button | A question before the button does anything. |

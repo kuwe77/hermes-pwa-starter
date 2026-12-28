@@ -4,7 +4,8 @@ import { create } from 'zustand';
 import { ChevronLeft, X } from 'lucide-react';
 import { Strokes } from './Mark.tsx';
 import { back } from '../lib/router.ts';
-import { useApp } from '../lib/store.ts';
+import { beforeRestart, hold } from '../lib/shell.ts';
+import { onLive, useApp } from '../lib/store.ts';
 
 export function Bar({ title, sub, parent, children, lead }: { title: ReactNode; sub?: ReactNode; parent?: string; children?: ReactNode; lead?: ReactNode }) {
   return <header className="bar" data-root={parent === undefined || undefined}>{parent !== undefined && <button className="ib" aria-label="Back" data-parent={parent} onClick={() => back(parent)}><ChevronLeft size={26} /></button>}{lead}<h1><div className="clip">{title}</div>{sub && <div className="sub clip">{sub}</div>}</h1>{children}</header>;
@@ -71,12 +72,21 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], keep?: string)
   return { data, error, fresh, setData, reload: () => setN((x) => x + 1) };
 }
 const typed = new Map<string, unknown>(); const typedSubs = new Set<() => void>();
+// Kept only here, so the page does not start again by itself over it, and when they start it, it goes along.
+let letGo: (() => void) | null = null; const guard = () => { if (typed.size) letGo ??= hold(); else { letGo?.(); letGo = null; } };
+try { for (const [k, v] of JSON.parse(sessionStorage.getItem('typed') ?? '[]')) typed.set(k, v); sessionStorage.removeItem('typed'); guard(); } catch { /* then it starts empty */ }
+beforeRestart(() => { if (typed.size) sessionStorage.setItem('typed', JSON.stringify([...typed])); });
 /** Something they are typing that must outlive its place on the page, such as when the design changes under it. Setting it back to its start forgets it. */
 export function useTyped<T>(id: string, start: T) {
   // Read from the one place, not copied: the same card can be on the list and in the chat over it.
   const read = () => (typed.has(id) ? (typed.get(id) as T) : start); const v = useSyncExternalStore((f) => { typedSubs.add(f); return () => typedSubs.delete(f); }, read, read);
-  return [v, (n: T) => { if (n === start) typed.delete(id); else typed.set(id, n); typedSubs.forEach((f) => f()); }] as const;
+  return [v, (n: T) => { if (n === start) typed.delete(id); else typed.set(id, n); guard(); typedSubs.forEach((f) => f()); }] as const;
 }
+/** It was sent, or there is nothing left to say it to. */
+export function forgetTyped(id: string) { if (typed.delete(id)) { guard(); typedSubs.forEach((f) => f()); } }
+/** A card that was settled somewhere else has no box any more to clear the words in. One put off until later keeps them. */
+export const forgetSettled = (c: { id: string; state: string }) => { if (c.state === 'done' || c.state === 'closed') { forgetTyped(`card:${c.id}`); forgetTyped(`edit:${c.id}`); } };
+onLive((e) => { if (e.type === 'card') forgetSettled(e.card); });
 /** Older Safari cannot grow a text box by itself. */
 export function useGrow(ref: RefObject<HTMLTextAreaElement | null>, text: string) { useLayoutEffect(() => { const a = ref.current; if (!a || CSS.supports('field-sizing', 'content')) return; a.style.height = 'auto'; a.style.height = `${a.scrollHeight}px`; }, [ref, text]); }
 export function useNow(ms: number, on = true) { const [n, set] = useState(Date.now); useEffect(() => { if (!on) return; const t = setInterval(() => set(Date.now()), ms); return () => clearInterval(t); }, [ms, on]); return n; }
