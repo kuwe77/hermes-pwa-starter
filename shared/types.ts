@@ -207,5 +207,5 @@ export type LiveEvent =
   | { type: 'settings'; settings: Settings }
   | { type: 'update'; version: string | null };
 
-export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings; /** The version that runs. */ version: string; /** A newer one that is ready. */ update: string | null }
+export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings; /** The page is open on the computer this runs on, and that can copy a video for it. */ here?: boolean; /** The version that runs. */ version: string; /** A newer one that is ready. */ update: string | null }
 export interface ApiError { error: string; code: string }

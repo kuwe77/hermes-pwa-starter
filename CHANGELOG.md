@@ -2,6 +2,10 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.6.2
+
+- Copy a video, then paste it in any chat here. On the Mac that runs Hermes it can go into any other app too.
+
 ## 0.6.1
 
 - The voice button stays beside Send, so you can speak again and add to what is already in the box.

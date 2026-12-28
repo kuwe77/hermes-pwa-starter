@@ -344,7 +344,7 @@ dialog.sheet > .toasts { padding: 0; } @media (max-width: 899px) { dialog.sheet 
   .scene .low { display: none; } .scene[data-view='today'] .low { display: block; --from: calc(var(--top) + 100px); }
   /* The list has its own frosted side, so its words never sit on the ribs. */
   .scene[data-view='idle'] .low { display: block; mask-image: linear-gradient(90deg, #000 calc(var(--side) + 398px), #0000 calc(var(--side) + 412px)); }
-  dialog.sheet { margin: auto; } .toasts { inset: auto 24px 24px auto; }
+  dialog.sheet { margin: auto; } .toasts { inset: auto 24px 24px auto; } .viewer > .toasts { bottom: 76px; }
   /* A small choice opens over its own button. The services stand down the side there. */
   dialog.sheet.near { width: min(520px, 100% - 32px); margin: auto var(--from-r) var(--from-b) auto; max-height: calc(100dvh - var(--from-b) - 12px); animation-duration: 180ms; } :root:root dialog.sheet.near::backdrop { background: none; } dialog.sheet.near::before { box-shadow: inset 0 0 0 1px var(--rule); } dialog.sheet.near > header { padding: 10px 8px 4px 20px; } dialog.sheet.near > header h2 { font-size: var(--t-md); } dialog.sheet.near > div { padding: 4px 16px 14px; }
   .near .models { grid-template-columns: 168px minmax(0, 1fr); gap: 10px 12px; } .near .models > :is(label, p, .mthink, .mlist:nth-child(2)) { grid-column: 1 / -1; } .near .mfind { height: 42px; border-radius: 13px; } .near .mwho { flex-direction: column; gap: 2px; margin: 0; padding: 0; overflow: hidden auto; height: min(44dvh, 340px); } .near .mwho button { width: 100%; min-height: 38px; padding: 0 11px; border-radius: 11px; } .near .mwho button > span { overflow: hidden; text-overflow: ellipsis; }

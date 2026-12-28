@@ -16,8 +16,8 @@ export function edit(id: string, p: Partial<Draft> | ((d: Draft) => Partial<Draf
   if (n.re !== d.re) { if (n.re) localStorage.setItem(`re:${id}`, JSON.stringify(n.re)); else localStorage.removeItem(`re:${id}`); }
   if (n.text !== saved(id)) { if (n.text) localStorage.setItem(`draft:${id}`, n.text); else localStorage.removeItem(`draft:${id}`); }
 }
-/** Signing out takes the quoted words along: they are part of a chat. */
-export function forgetQuotes() { for (const k of Object.keys(localStorage)) if (k.startsWith('re:')) localStorage.removeItem(k); useDrafts.setState((s) => Object.fromEntries(Object.entries(s).map(([k, d]) => [k, { ...d, re: null }]))); }
+/** Signing out takes the quoted words along, and the name of a copied video: they are part of a chat. */
+export function forgetQuotes() { localStorage.removeItem('copied'); for (const k of Object.keys(localStorage)) if (k.startsWith('re:')) localStorage.removeItem(k); useDrafts.setState((s) => Object.fromEntries(Object.entries(s).map(([k, d]) => [k, { ...d, re: null }]))); }
 /** Something in a composer that a reload would lose. Typed words are safe. */
 export const holding = () => Object.values(useDrafts.getState()).some((d) => d.atts.length || d.notes.length || d.busy);
 export const useDraft = (id: string): Draft => useDrafts((s) => s[id]) ?? blank(id);

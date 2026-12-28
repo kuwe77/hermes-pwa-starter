@@ -16,6 +16,7 @@ import { GatewayLink } from './hermes/link.ts';
 import type { Ctx, Env, Module } from './ctx.ts';
 import { createAuth } from './auth.ts';
 import { createPush } from './push.ts';
+import { copiesHere, registerClipboard } from './clipboard.ts';
 import { createFiles } from './files.ts';
 import * as voice from './voice.ts';
 import * as crons from './crons.ts';
@@ -75,7 +76,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   const ctx: Ctx & { cards: typeof cards } = { ...base, topics: chat };
 
   const updates = update.register(app, ctx);
-  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get(), version: updates.version, update: updates.next() }));
+  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get(), here: copiesHere(c), version: updates.version, update: updates.next() }));
   app.patch('/api/settings', async (c) => c.json(settings.set(cleanSettings(await body(c)))));
   app.get('/api/live', (c) => streamSSE(c, async (s) => {
     const from = Number(c.req.header('last-event-id') || c.req.query('from') || 0);
@@ -91,7 +92,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
     off();
   }));
   registerCards(app, ctx);
-  push.register(app); files.register(app, ctx);
+  push.register(app); files.register(app, ctx); registerClipboard(app, ctx);
   for (const m of [voice, crons, hooks, bots, sources, pa, extras, vault, plugins, limits] as Module[]) await m.register(app, ctx);
   app.all('/api/*', () => { throw new HttpError(404, 'Not found', 'not_found'); });
 

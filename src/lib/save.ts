@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import { toast } from './store.ts';
+import type { MediaItem } from '../../shared/types.ts';
+import { api } from './api.ts';
+import { attempt, toast, useApp } from './store.ts';
 
 export interface Piece { id: string; name: string; mime: string; kind: string }
 const raw = (id: string) => `/api/files/${id}/raw`;
@@ -49,4 +51,24 @@ async function png(f: File): Promise<Blob> {
 export async function copyImage(f: Piece) {
   if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return toast('Copying images is not available here. Use Download.', true);
   try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': read(f).then(png) })]); toast('Image copied'); } catch { toast('Could not copy this image. Try again, or use Download.', true); } finally { if (!applePhone()) inHand.delete(f.id); }
+}
+
+const COPIED = 'copied';
+/** A page may not put a video on the clipboard. On the computer Hermes runs on, that computer does it, and it can be pasted into any app.
+ *  Anywhere else its name goes on the clipboard, and pasting that in a chat here adds the video itself. */
+export async function copyVideo(f: Piece) {
+  const keep = (size: number | null) => localStorage.setItem(COPIED, JSON.stringify({ fileId: f.id, name: f.name, mime: f.mime, kind: 'video', size } satisfies MediaItem));
+  // Known beforehand: Safari only lets the clipboard be written right at the tap.
+  if (useApp.getState().me?.here) {
+    const r = await attempt(api<{ here: boolean; size: number }>(`/api/files/${f.id}/clipboard`, { method: 'POST' })); if (!r) return;
+    if (r.here) { keep(r.size); return toast('Video copied. Paste it in any app on this computer.'); }
+  }
+  if (!navigator.clipboard?.writeText) return toast('Copying is not available here. Use Download.', true);
+  try { await navigator.clipboard.writeText(f.name); keep(null); toast('Video copied. Paste it in a chat here. For another app, use Download.'); } catch { toast('Could not copy this video. Try again, or use Download.', true); }
+}
+/** The video copied last, if this is what was pasted: its name, or the very file. It is here already, so it need not go up again. */
+export function pastedVideo(words: string, files: ArrayLike<File> = []): MediaItem | null {
+  let m: MediaItem | null = null; try { m = JSON.parse(localStorage.getItem(COPIED) ?? 'null'); } catch { /* not ours */ } if (!m) return null;
+  const same = (n: string) => n.normalize('NFC').trim() === m.name.normalize('NFC').trim(); if (!files.length) return same(words) ? m : null;
+  return files.length === 1 && files[0].size === m.size && same(files[0].name) ? m : null;
 }

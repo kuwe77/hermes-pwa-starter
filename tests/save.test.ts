@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const g = globalThis as any; const put = (k: string, value: unknown) => Object.defineProperty(g, k, { configurable: true, writable: true, value });
 const phone = (o: object = {}) => put('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', maxTouchPoints: 5, ...o }); const desk = (o: object = {}) => put('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', maxTouchPoints: 0, ...o });
-const { applePhone, copyImage, download } = await import('../src/lib/save.ts'); const { useApp } = await import('../src/lib/store.ts'); const { Viewer } = await import('../src/ui/Viewer.tsx' as string);
+const { applePhone, copyImage, copyVideo, download, pastedVideo } = await import('../src/lib/save.ts'); const { useApp } = await import('../src/lib/store.ts'); const { Viewer } = await import('../src/ui/Viewer.tsx' as string);
 const said = () => useApp.getState().toasts.at(-1)?.text; const pic = (id: string, mime = 'image/png') => ({ id, name: `${id}.png`, mime, kind: 'image' }); let asked: string[] = [];
 put('fetch', async (u: string) => { asked.push(u); return u.includes('gone') ? new Response('{}', { status: 404 }) : new Response('x'); });
 let links: { href: string; download: string }[] = []; g.document.createElement = () => { const a = { href: '', download: '', click() { links.push(a); }, remove() {} }; return a; }; g.document.body = { append() {} };
@@ -34,4 +34,17 @@ test('copying asks for the clipboard at once and hands the picture over later', 
 test('a picture has Copy and one Download on an iPhone; Share stays elsewhere', () => {
   const file = { id: 'f', name: 'f.png', mime: 'image/png', kind: 'image' }; const see = () => renderToStaticMarkup(h(Viewer, { file, onClose() {} })).replace(/.*<footer>/s, '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/);
   phone({ share: async () => {} }); assert.deepEqual(see(), ['Copy', 'Download']); desk({ share: async () => {} }); assert.deepEqual(see(), ['Copy', 'Share', 'Download']);
+});
+test('a video is copied by the computer when the page is open there, and by name anywhere else', async () => {
+  const film = { id: 'v1', name: 'wrap é.mp4', mime: 'video/mp4', kind: 'video' }; const words: string[] = []; const clipboard = { writeText: (t: string) => { words.push(t); return Promise.resolve(); } }; const before = g.fetch; let answer = () => Response.json({ here: true, size: 3 }); let posts: string[] = []; const at = (here: boolean) => useApp.setState({ me: { here } as any });
+  put('fetch', async (u: string, o: any) => { posts.push(`${o?.method} ${u}`); return answer(); }); desk({ clipboard });
+  at(true); await copyVideo(film); assert.deepEqual(posts, ['POST /api/files/v1/clipboard']); assert.equal(words.length, 0, 'the video must not be replaced by its name'); assert.match(said()!, /any app on this computer/);
+  const file = (name: string, text: string) => new File([text], name); assert.equal(pastedVideo('', [file('wrap é.mp4'.normalize('NFD'), 'abc')])?.fileId, 'v1'); for (const other of [[file('wrap é.mp4', 'abcd')], [file('x.mp4', 'abc')], [file('wrap é.mp4', 'abc'), file('b', 'b')]]) assert.equal(pastedVideo('wrap é.mp4', other), null);
+  answer = () => Response.json({ here: false, size: 3 }); await copyVideo(film); assert.deepEqual(words, [film.name]); assert.match(said()!, /Paste it in a chat here/);
+  posts = []; at(false); const p = copyVideo(film); assert.equal(words.length, 2, 'at the tap, before anything is waited for'); await p; assert.equal(posts.length, 0); assert.equal(pastedVideo(` ${film.name}\n`)?.fileId, 'v1'); assert.equal(pastedVideo(`${film.name} is nice`), null); assert.equal(pastedVideo('', [file(film.name, 'abc')]), null);
+  localStorage.removeItem('copied'); at(true); answer = () => Response.json({ error: 'That file is not here any more' }, { status: 404 }); await copyVideo(film); assert.match(said()!, /not here any more/); assert.equal(words.length, 2); assert.equal(localStorage.getItem('copied'), null);
+  put('fetch', before); useApp.setState({ me: null });
+});
+test('a video has Copy too', () => {
+  desk({ share: async () => {} }); const out = renderToStaticMarkup(h(Viewer, { file: { id: 'v', name: 'v.mp4', mime: 'video/mp4', kind: 'video' }, onClose() {} })); assert.deepEqual(out.replace(/.*<footer>/s, '').replace(/<[^>]+>/g, ' ').trim().split(/\s+/), ['Copy', 'Share', 'Download']);
 });
