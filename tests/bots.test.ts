@@ -45,7 +45,7 @@ put('memories/MEMORY.md', 'Likes short replies.\nAPI key: abcd1234efgh\nSee ~/.h
 put('profiles/secret/memories/MEMORY.md', 'private things');
 put('profiles/quill/skills/productivity/invoice/SKILL.md', '#'); put('profiles/quill/skills/loose/SKILL.md', '#');
 
-function setup(over: { served?: string[]; work?: number; configure?: any; mutate?: (params: any, n: number) => any; pinned?: boolean } = {}) {
+function setup(over: { served?: string[]; work?: number; configure?: any; mutate?: (params: any, n: number) => any; pinned?: boolean; info?: object; can?: object; topic?: object } = {}) {
   const calls: { method: string; params: any }[] = []; const verbs: { verb: string; params: any; parked: boolean }[] = []; const on = new Set(over.served ?? ['default', 'secret', 'quill']);
   const soul = { quill: 'old soul' } as Record<string, string>;
   let off = ['loose']; let picks = 0;
@@ -55,10 +55,10 @@ function setup(over: { served?: string[]; work?: number; configure?: any; mutate
     if (method === 'profiles.describe') return { name: params.name, soul: soul[params.name] ?? 'soul', model: { default: 'gpt-a', provider: 'codex' }, description: params.name === 'quill' ? 'Quill - quotes' : '', skills: ['loose', 'invoice', 'hermes-agent'].map((name) => ({ name, enabled: !off.includes(name) })), toolsets_pinned: !!over.pinned, toolsets: [{ name: 'files', label: 'Files', description: 'read', tool_count: 3, enabled: false }, { name: 'web', label: '🔍 Web Search', description: 'web_search', tool_count: 2, enabled: true }] };
     if (method === 'profiles.configure') { if (over.configure) return over.configure; if (params.soul) soul[params.name] = params.soul; if (params.disabled_skills) { await new Promise((ok) => setTimeout(ok, 5)); off = params.disabled_skills.filter((n: string) => n !== 'hermes-agent'); } return { ok: true, applied: { soul: true } }; }
     if (method === 'profiles.create') { if (params.name === 'root') throw Object.assign(new Error('reserved'), { code: 4062 }); return { ok: true, name: params.name, warnings: [] }; }
-    if (method === 'session.info') return { model: 'gpt-a', provider: 'codex' };
+    if (method === 'session.info') return { model: 'gpt-a', provider: 'codex', ...over.info };
     if (method === 'session.resume') return { session_id: 'ROOT', revision: 4, execution_generation: 2 };
     if (method === 'session.mutate') return over.mutate ? over.mutate(params, ++picks) : { model: params.payload.model, provider: params.payload.provider, revision: 5 };
-    if (method === 'model.options') return { providers: [{ slug: 'codex', name: 'Codex', authenticated: true, models: ['gpt-a', 'gpt-b'], unavailable_models: ['gpt-b'] }, { slug: 'claude', name: 'Claude', authenticated: true, models: ['opus'] }, { slug: 'x', name: 'X', authenticated: false, models: ['y'] }] };
+    if (method === 'model.options') return { providers: [{ slug: 'codex', name: 'Codex', authenticated: true, models: ['gpt-a', 'gpt-b'], unavailable_models: ['gpt-b'], ...(over.can ? { capabilities: { 'gpt-a': over.can } } : {}) }, { slug: 'claude', name: 'Claude', authenticated: true, models: ['opus'] }, { slug: 'x', name: 'X', authenticated: false, models: ['y'] }] };
     throw new Error(`unexpected ${method}`);
   } };
   const ctl = async (verb: string, params: any = {}) => {
@@ -74,7 +74,7 @@ function setup(over: { served?: string[]; work?: number; configure?: any; mutate
   app.onError((e, c) => (e instanceof HttpError ? c.json({ error: e.message, code: e.code }, e.status as 400) : (console.error(e), c.json({ error: 'x' }, 500))));
   app.use('*', async (c, next) => { c.set('device', { id: 'd1' }); await next(); });
   app.get('/api/crons', (c) => c.json(c.req.header('cookie') ? [{ id: 'j1', bot: 'quill' }, { id: 'j2', bot: 'default' }] : []));
-  register(app, { db, gw, topics: { bySession: () => null, get: (id: string) => (id === 't:12' ? { id, name: 'Work', sessionId: 'S1', model: null } : id === 't:9' ? { id, name: 'New', sessionId: null, model: null } : null), touch: (id: string) => touched.push(id) }, audit: (_d: any, a: string, x: string) => audits.push(`${a} ${x}`) } as any, ctl as any);
+  register(app, { db, gw, topics: { bySession: () => null, get: (id: string) => (id === 't:12' ? { id, name: 'Work', sessionId: 'S1', model: null, ...over.topic } : id === 't:9' ? { id, name: 'New', sessionId: null, model: null } : null), touch: (id: string) => touched.push(id) }, audit: (_d: any, a: string, x: string) => audits.push(`${a} ${x}`) } as any, ctl as any);
   const call = async (p: string, method = 'GET', body?: unknown) => { const r = await app.request(p, { method, headers: { cookie: 'a=b' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json() as any }; };
   return { call, calls, verbs, audits, touched, gw };
 }
@@ -236,7 +236,7 @@ test('a tool inside a whole kit is not reported as off', async () => {
 
 test('a chat model is set on the chat itself, once, and asks before a dear one', async () => {
   const s = setup();
-  assert.deepEqual((await s.call('/api/topics/t:12/models')).json, { current: { model: 'gpt-a', provider: 'codex' }, options: [{ model: 'gpt-a', provider: 'codex', name: 'Codex', label: 'gpt-a (Codex)' }, { model: 'opus', provider: 'claude', name: 'Claude', label: 'opus (Claude)' }] });
+  assert.deepEqual((await s.call('/api/topics/t:12/models')).json, { reasoning: null, current: { model: 'gpt-a', provider: 'codex' }, options: [{ model: 'gpt-a', provider: 'codex', name: 'Codex', label: 'gpt-a (Codex)' }, { model: 'opus', provider: 'claude', name: 'Claude', label: 'opus (Claude)' }] });
   assert.equal((await s.call('/api/topics/t:404/models')).status, 404);
   assert.equal((await s.call('/api/topics/t:9/model', 'POST', { model: 'opus', provider: 'claude' })).json.code, 'no_session');
   assert.equal((await s.call('/api/topics/t:12/model', 'POST', { model: 'opus', provider: 'codex' })).status, 400);
@@ -249,6 +249,29 @@ test('a chat model is set on the chat itself, once, and asks before a dear one',
   const no = dear(); assert.deepEqual(await no.call('/api/topics/t:12/model', 'POST', { model: 'opus', provider: 'claude' }), { status: 409, json: { error: 'Costs more', code: 'confirm' } });
   assert.equal(no.calls.filter((c) => c.method === 'session.mutate').length, 1);
   assert.equal((await dear().call('/api/topics/t:12/model', 'POST', { model: 'opus', provider: 'claude', confirm: true })).status, 200);
+});
+
+test('a chat says how hard it thinks, with the levels its model takes, and changes only itself', async () => {
+  const T = '/api/topics/t:12'; const says = async (info: object, can?: object) => (await setup({ info, can }).call(`${T}/models`)).json.reasoning;
+  assert.deepEqual(await says({ reasoning_effort: 'high', reasoning_effort_wire: 'high' }), { level: 'high', sends: null, levels: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] });
+  assert.deepEqual(await says({ reasoning_effort: 'ultra', reasoning_effort_wire: 'max' }), { level: 'ultra', sends: 'max', levels: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] });
+  assert.deepEqual(await says({ reasoning_effort: 'low', reasoning_effort_wire: '' }, { reasoning: true, reasoning_efforts: ['low', 'high'], can_disable_reasoning: false }), { level: 'low', sends: null, levels: ['low', 'high'] });
+  assert.equal((await says({ reasoning_effort: '', reasoning_effort_wire: '' })).level, 'medium'); assert.equal((await says({ reasoning_effort: 'none', reasoning_effort_wire: '' })).sends, null);
+  assert.equal(await says({ reasoning_effort: 'high' }, { reasoning: false }), null);
+
+  const s = setup({ info: { reasoning_effort: 'minimal', reasoning_effort_wire: 'low' } });
+  assert.deepEqual(await s.call(`${T}/reasoning`, 'POST', { level: 'minimal' }), { status: 200, json: { level: 'minimal', sends: 'low' } });
+  const { request_id, ...sent } = s.calls.find((c) => c.method === 'session.mutate')!.params; assert.ok(request_id);
+  assert.deepEqual(sent, { session_id: 'ROOT', expected_revision: 4, expected_generation: 2, operation: 'reasoning', payload: { effort: 'minimal' } });
+  // A turn is running: Hermes takes the choice for the next one and still reports the old level.
+  assert.deepEqual((await setup({ info: { reasoning_effort: 'ultra', reasoning_effort_wire: 'max' } }).call(`${T}/reasoning`, 'POST', { level: 'low' })).json, { level: 'low', sends: null });
+  // So it is shown as chosen until that turn is over, can be taken back, and Hermes is believed again afterwards.
+  const info = { reasoning_effort: 'high', reasoning_effort_wire: 'high' }; const topic = { turn: 'working', turnStartedAt: 7 }; const mid = setup({ info, topic }); const level = async () => (await mid.call(`${T}/models`)).json.reasoning.level;
+  await mid.call(`${T}/reasoning`, 'POST', { level: 'low' }); assert.equal(await level(), 'low'); await mid.call(`${T}/reasoning`, 'POST', { level: 'high' }); assert.equal(await level(), 'high');
+  await mid.call(`${T}/reasoning`, 'POST', { level: 'low' }); topic.turn = 'idle'; assert.equal(await level(), 'low'); info.reasoning_effort = 'low'; assert.equal(await level(), 'low'); info.reasoning_effort = 'high'; assert.equal(await level(), 'high');
+  topic.turn = 'working'; await mid.call(`${T}/reasoning`, 'POST', { level: 'low' }); topic.turnStartedAt = 8; assert.equal(await level(), 'high');
+  assert.equal((await s.call(`${T}/reasoning`, 'POST', { level: 'hgih' })).status, 400); assert.equal((await s.call('/api/topics/t:9/reasoning', 'POST', { level: 'low' })).json.code, 'no_session');
+  assert.equal((await setup({ mutate: () => { throw new Error('gone'); } }).call(`${T}/reasoning`, 'POST', { level: 'low' })).status, 503);
 });
 
 test('a chat that moved on is retried once with its new place, and a lost answer is never repeated', async () => {

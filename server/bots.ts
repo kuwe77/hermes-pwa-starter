@@ -16,6 +16,8 @@ const PERSONAS: Record<string, { name?: string; role?: string; accent: string }>
 };
 const ACCENTS = ['#2dd4bf', '#fb923c', '#38bdf8', '#fbbf24', '#f472b6', '#4ade80'];
 const HIDDEN = '[hidden]';
+/** Hermes' own words for how hard to think, weakest first. */
+const LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 const DAY = 86_400_000;
 
 export const myMidnight = (now: number) => new Date(now).setHours(0, 0, 0, 0);
@@ -229,6 +231,8 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
   async function bot(id: string) { const b = (await bots()).find((x) => x.id === id); if (!b) throw new HttpError(404, 'That bot is not in Hermes', 'no_bot'); return b; }
   // Hermes' own list shrinks and grows between calls, so a model it offered earlier today stays on offer. Its default always is.
   const seen = new Map<string, Map<string, number>>();
+  /** What Hermes says about thinking, per `service/model`. Silent about a model means it takes every level. */
+  const thinks = new Map<string, { reasoning?: boolean; reasoning_efforts?: string[]; can_disable_reasoning?: boolean }>();
   async function modelRows(fresh = false) {
     if (!fresh && models && Date.now() - models.at < 5 * 60_000) return models.rows;
     const r = await ask(ctx, 'model.options'); const now = Date.now();
@@ -236,7 +240,7 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
       const no = new Set(p.unavailable_models ?? []); const known = seen.get(p.slug) ?? new Map<string, number>(); seen.set(p.slug, known);
       const listed = (p.models as any[]).map((m) => (typeof m === 'string' ? m : m.id)).filter((m) => m && !no.has(m)) as string[];
       if (r.provider === p.slug && r.model && !no.has(r.model) && !listed.includes(r.model)) listed.unshift(r.model);
-      for (const m of listed) known.set(m, now);
+      for (const m of listed) known.set(m, now); for (const [m, c] of Object.entries(p.capabilities ?? {})) thinks.set(`${p.slug}/${m}`, c as object);
       return { provider: p.slug as string, name: p.name as string, models: [...listed, ...[...known].filter(([m, at]) => !listed.includes(m) && !no.has(m) && now - at < 864e5).map(([m]) => m)] };
     }).filter((p) => p.models.length);
     models = { at: now, rows };
@@ -370,25 +374,50 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
 
   /** The chat's own /model choice, so Telegram and this app always agree on it. */
   const lane = (id: string) => { const t = ctx.topics.get(id); if (!t) throw new HttpError(404, 'That chat is gone', 'no_topic'); if (!t.sessionId) throw new HttpError(409, 'Send something in this chat first, then pick a model', 'no_session'); return { ...t, sessionId: t.sessionId }; };
+  /** How hard it thinks in this chat, and the levels this model takes. `sends`: the model stops short of the chosen level, and this is what it gets. */
+  const effort = (now: any, model: string, provider: string) => {
+    const can = thinks.get(`${provider}/${model}`); if (typeof now?.reasoning_effort !== 'string' || can?.reasoning === false) return null;
+    const said = String(now.reasoning_effort || now.reasoning_effort_wire || 'medium'); const wire = String(now.reasoning_effort_wire || '');
+    const levels = LEVELS.filter((l) => (l === 'none' ? can?.can_disable_reasoning !== false : can?.reasoning_efforts?.length ? can.reasoning_efforts.includes(l) : l !== 'ultra') || l === said);
+    return { level: said, sends: said !== 'none' && wire && wire !== said ? wire : null, levels };
+  };
+  /** A long chat can go on in a new part, which Hermes only describes under the part it began with. */
+  const about = async (sessionId: string) => {
+    const now = await ctx.gw.rpc<any>('session.info', { session_id: sessionId }).catch(() => null); if (!now || typeof now.reasoning_effort === 'string') return now;
+    return (await ctx.gw.rpc<any>('session.resume', { session_id: sessionId, omit_messages: true }).catch(() => null))?.info ?? now;
+  };
+  /** Levels chosen while a turn runs. They count from the next message, and until this turn is over Hermes reports the old one (`was`). */
+  const chosen = new Map<string, { level: string; was: string; turn: number | null; idleAt?: number }>();
+  const waiting = (t: { id: string; turn?: string; turnStartedAt?: number | null }, says: string) => {
+    const p = chosen.get(t.id); if (!p) return null; const idle = !t.turn || t.turn === 'idle'; if (idle) p.idleAt ??= Date.now();
+    // Hermes needs a moment to take it over once the turn is done.
+    if (says === p.was && (idle ? Date.now() - p.idleAt! < 15_000 : t.turnStartedAt === p.turn && !p.idleAt)) return p.level; chosen.delete(t.id); return null;
+  };
   app.get('/api/topics/:id/models', async (c) => {
     const t = lane(c.req.param('id'));
-    const [rows, now] = await Promise.all([modelRows(), ctx.gw.rpc<any>('session.info', { session_id: t.sessionId }).catch(() => null)]);
+    const [rows, now] = await Promise.all([modelRows(), about(t.sessionId)]);
     const model = now?.model || t.model;
-    return c.json({ current: model ? { model, provider: now?.provider || rows.find((r) => r.models.includes(model))?.provider || '' } : null, options: rows.flatMap((r) => r.models.map((m) => ({ model: m, provider: r.provider, name: r.name, label: `${m} (${r.name})` }))) });
+    const provider = now?.provider || rows.find((r) => r.models.includes(model))?.provider || '';
+    const next = typeof now?.reasoning_effort === 'string' ? waiting(ctx.topics.get(t.id) ?? t, now.reasoning_effort) : null;
+    return c.json({ reasoning: model ? effort(next === null ? now : { reasoning_effort: next }, model, provider) : null, current: model ? { model, provider } : null, options: rows.flatMap((r) => r.models.map((m) => ({ model: m, provider: r.provider, name: r.name, label: `${m} (${r.name})` }))) });
   });
+  /** Changes one choice of a chat, in the place the chat is now. */
+  async function choose(sessionId: string) {
+    const at = await ctx.gw.rpc<any>('session.resume', { session_id: sessionId, omit_messages: true }); let fence = { revision: at.revision, generation: at.execution_generation };
+    const send = async (operation: string, payload: object, again = true): Promise<any> => {
+      try { return await ctx.gw.rpc<any>('session.mutate', { session_id: at.session_id ?? sessionId, request_id: randomUUID(), expected_revision: fence.revision, expected_generation: fence.generation, operation, payload }); }
+      // Someone else changed the chat in between. Hermes refused before doing anything, so one fresh try is safe.
+      catch (e: any) { if (!again || !['revision_conflict', 'stale_generation'].includes(e?.reason) || e.data?.revision == null) throw e; fence = { revision: e.data.revision, generation: e.data.execution_generation ?? fence.generation }; return send(operation, payload, false); }
+    };
+    return send;
+  }
+  const unsaved = (e: any, what: string) => { if (e instanceof HttpError) return e; console.error('[hermes] session.mutate', e?.reason ?? 'failed'); return e?.reason === 'model_resolution_failed' ? new HttpError(409, 'Hermes could not switch to that model. Its sign-in may have run out.', 'model_failed') : new HttpError(503, `Hermes did not confirm the change. Check the ${what} in a moment.`, 'hermes'); };
   app.post('/api/topics/:id/model', async (c) => {
     const t = lane(c.req.param('id')); const input = await body(c); const model = String(input.model ?? ''); const provider = String(input.provider ?? '');
     const has = (l: { provider: string; models: string[] }[]) => l.some((r) => r.provider === provider && r.models.includes(model));
     if (!has(await offers(has))) throw new HttpError(400, 'That model is not available on this computer', 'bad_model');
-    const failed = (e: any) => { if (e instanceof HttpError) return e; console.error('[hermes] session.mutate', e?.reason ?? 'failed'); return e?.reason === 'model_resolution_failed' ? new HttpError(409, 'Hermes could not switch to that model. Its sign-in may have run out.', 'model_failed') : new HttpError(503, 'Hermes did not confirm the change. Check the model in a moment.', 'hermes'); };
     try {
-      const at = await ctx.gw.rpc<any>('session.resume', { session_id: t.sessionId, omit_messages: true });
-      let fence = { revision: at.revision, generation: at.execution_generation };
-      const pick = async (token?: string, again = true): Promise<any> => {
-        try { return await ctx.gw.rpc<any>('session.mutate', { session_id: at.session_id ?? t.sessionId, request_id: randomUUID(), expected_revision: fence.revision, expected_generation: fence.generation, operation: 'model', payload: { model, provider, ...(token ? { confirm: token } : {}) } }); }
-        // Someone else changed the chat in between. Hermes refused before doing anything, so one fresh try is safe.
-        catch (e: any) { if (!again || !['revision_conflict', 'stale_generation'].includes(e?.reason) || e.data?.revision == null) throw e; fence = { revision: e.data.revision, generation: e.data.execution_generation ?? fence.generation }; return pick(token, false); }
-      };
+      const send = await choose(t.sessionId); const pick = (token?: string) => send('model', { model, provider, ...(token ? { confirm: token } : {}) });
       let r = await pick();
       if (r.status === 'confirmation_required') {
         if (input.confirm !== true) throw new HttpError(409, r.confirm_message || 'That model costs more. Confirm to use it.', 'confirm');
@@ -397,7 +426,16 @@ export function register(app: Hono<Env>, ctx: Ctx, ctl: Ctl = control) {
       }
       ctx.audit(c.var.device?.id ?? null, 'topic.model', `${t.id} ${provider}/${model}`); ctx.topics.touch(t.id);
       return c.json({ ok: true, model: r.model || model });
-    } catch (e) { throw failed(e); }
+    } catch (e) { throw unsaved(e, 'model'); }
+  });
+  /** The chat's own /reasoning choice. */
+  app.post('/api/topics/:id/reasoning', async (c) => {
+    const t = lane(c.req.param('id')); const level = String((await body(c)).level ?? ''); if (!(LEVELS as readonly string[]).includes(level)) throw new HttpError(400, 'Hermes has no such level', 'bad_level');
+    try { await (await choose(t.sessionId))('reasoning', { effort: level }); } catch (e) { throw unsaved(e, 'reasoning'); }
+    ctx.audit(c.var.device?.id ?? null, 'topic.reasoning', `${t.id} ${level}`);
+    const now = await about(t.sessionId); const took = now?.reasoning_effort === level; const wire = took ? now.reasoning_effort_wire : ''; const at = ctx.topics.get(t.id);
+    if (took || typeof now?.reasoning_effort !== 'string') chosen.delete(t.id); else chosen.set(t.id, { level, was: now.reasoning_effort, turn: at?.turnStartedAt ?? null });
+    return c.json({ level, sends: level !== 'none' && wire && wire !== level ? wire : null });
   });
 
   app.get('/api/models', async (c) => c.json(await modelRows()));

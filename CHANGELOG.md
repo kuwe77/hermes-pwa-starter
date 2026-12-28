@@ -2,6 +2,11 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.5.0
+
+- Set how hard the model thinks, from Off to Max, right under the list of models. It counts for that one chat only.
+- If a model does not go as far as the level you chose, it says which level it really uses.
+
 ## 0.4.0
 
 - Choose the model right in the message box: the ones you used last, one service at a time, or search.

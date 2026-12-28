@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup as draw } from 'react-dom/server';
-const { maker, services, spoken } = await import('../src/ui/Models.tsx'); const { Stack } = await import('../src/ui/Stack.tsx');
+const { levelName, maker, services, spoken } = await import('../src/ui/Models.tsx'); const { Stack } = await import('../src/ui/Stack.tsx');
 const m = (provider: string, name: string, ...l: string[]) => l.map((model) => ({ model, provider, name, label: `${model} (${name})` }));
 
 test('a model is called by its name, and twins stay apart', () => {
@@ -14,6 +14,9 @@ test('models stand under their service, with a short name unless two would read 
   const g = services([...m('openai-codex', 'ChatGPT or Codex Subscription', 'gpt-a', 'gpt-b'), ...m('claude-subscription-x', 'Claude Code (subscription)', 'claude-opus-5-6'), ...m('zai', 'Z.AI / GLM', 'glm-5')]);
   assert.deepEqual(g.map((x) => [x.name, x.models.length]), [['ChatGPT', 2], ['Claude Code', 1], ['Z.AI', 1]]);
   assert.deepEqual(services([...m('a', 'Lab (key)', 'x'), ...m('b', 'Lab (plan)', 'x')]).map((x) => x.name), ['Lab (key)', 'Lab (plan)']);
+});
+test('a thinking level has a plain name, and a short one for the phone', () => {
+  assert.deepEqual(['none', 'medium', 'xhigh', 'new'].map((l) => [levelName(l), levelName(l, true)]), [['Off', 'Off'], ['Medium', 'Med'], ['Extra high', 'Extra'], ['new', 'new']]);
 });
 test('each service has its own mark, and an unknown one none', () => {
   assert.deepEqual([maker({ model: 'gpt-6.3-astra' }), maker({ provider: 'openai-codex' }), maker({ provider: 'anthropic' }), maker({ provider: 'openrouter', model: 'claude-opus-5-6' }), maker({ provider: 'deepseek' }), maker({ provider: 'zai', model: 'glm-5' })], ['ChatGPT', 'ChatGPT', 'Claude', 'OpenRouter', 'DeepSeek', '']);
