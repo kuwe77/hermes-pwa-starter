@@ -2,6 +2,11 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.6.3
+
+- Voice notes on a computer now use the microphone the computer is set to. You can pick another one while you record, or in Settings.
+- If no sound comes in, the app says so and names the microphone, so you can switch to another one.
+
 ## 0.6.2
 
 - Copy a video, then paste it in any chat here. On the Mac that runs Hermes it can go into any other app too.

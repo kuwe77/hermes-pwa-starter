@@ -404,7 +404,7 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
       }
     }
     text = text.trim();
-    if (!text) throw new HttpError(422, 'No words came through in that recording. Try again closer to the phone.', 'no_speech');
+    if (!text) throw new HttpError(422, 'No words came through in that recording. Try again closer to the microphone.', 'no_speech');
     return c.json({ text, engine, ms: Date.now() - began, fellBack });
   });
 }
