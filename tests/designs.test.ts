@@ -117,3 +117,9 @@ test('everyone starts with Common Room, in the page, on the computer and in the 
   assert.equal(FIRST, 'room'); assert.equal(DEFAULTS.design, FIRST); assert.ok(at('public/theme.js').includes(`localStorage.getItem('design') || '${FIRST}'`)); assert.equal(DESIGNS[0].id, FIRST);
   const m = JSON.parse(at('public/manifest.webmanifest')); applyDesign(FIRST); assert.equal(m.background_color, '#07070d'); assert.equal(at('index.html').match(/name="theme-color"[^>]*content="#07070d"/g)?.length, 2); applyDesign('glass');
 });
+
+test('a group is called a group in the list of chats, not a session', () => {
+  place('/'); const was = useApp.getState().topics; const room = DESIGNS.find((d) => d.id === 'room')!;
+  Object.assign(useApp.getInitialState(), { topics: [topic('group:a', 'Launch plan', { kind: 'group', threadId: null, group: { members: [] } } as never), topic('t:1', 'Payment')] });
+  try { const out = plain(frame(room)); assert.match(out, /Launch plan \/ Group/); assert.match(out, /Payment \/ Session/); } finally { Object.assign(useApp.getInitialState(), { topics: was }); }
+});

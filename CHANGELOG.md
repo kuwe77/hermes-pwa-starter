@@ -2,6 +2,10 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.1
+
+- A group is called a group in the list of chats in the Common Room design. It said Session.
+
 ## 0.8.0
 
 - Make a group of two to six bots. They answer one after another and can ask each other. Press + and choose New group.
