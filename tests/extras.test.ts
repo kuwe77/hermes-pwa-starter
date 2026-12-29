@@ -98,7 +98,7 @@ function setup(replies: string[] = []) {
   const asked: any[] = []; const db = openStore(':memory:'); const bus = createBus(); const opened: string[] = [];
   const cards = createCards(db, bus, { opened: (c) => { opened.push(c.id); }, settled() {} });
   const topics = [{ id: 't:34', name: 'Website', threadId: '34', lockedTo: 'dev', sessionId: null, turn: 'working', turnStartedAt: 5 }, { id: 'dm', name: 'Hermes', threadId: null, lockedTo: null, sessionId: null, turn: 'idle', turnStartedAt: null }];
-  const ctx = { db, bus, cards, topics: { list: () => topics, get: (id: string) => topics.find((t) => t.id === id) ?? null, line: () => null }, gw: { rpc: async (_m: string, p: any) => { asked.push(p); return { text: replies.shift() ?? '' }; } }, audit() {} } as any;
+  const ctx = { db, bus, cards, topics: { list: () => topics, get: (id: string) => topics.find((t) => t.id === id) ?? null, line: () => null, talk: () => null }, gw: { rpc: async (_m: string, p: any) => { asked.push(p); return { text: replies.shift() ?? '' }; } }, audit() {} } as any;
   const app = new Hono<any>();
   app.onError((e, c) => (e instanceof HttpError ? c.json({ error: e.message, code: e.code }, e.status as 400) : (console.error(e), c.json({ error: 'x' }, 500))));
   x.register(app, ctx);

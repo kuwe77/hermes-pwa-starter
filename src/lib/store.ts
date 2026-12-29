@@ -28,20 +28,31 @@ let spare: Message[] = []; const flying = new Set<string>();
 const unsent = (): Message[] => { try { return JSON.parse(localStorage.getItem('unsent') ?? '[]'); } catch { return spare; } };
 function keepUnsent(fn: (all: Message[]) => Message[]) { spare = fn(unsent()); try { localStorage.setItem('unsent', JSON.stringify(spare)); } catch {} }
 const words = (t: string) => t.replace(/@file:\S+/g, '').replace(/\s+/g, ' ').trim();
+const carries = (m: Message, clientId: string) => m.clientId === clientId || !!m.also?.includes(clientId);
 /** What is still only on this phone for a topic, given the newest page from the computer. */
 function waiting(topicId: string, page: TimelineItem[]): TimelineItem[] {
   const have = new Set(page.map(key));
-  const there = (m: Message) => have.has(m.id) || have.has(`n:${m.clientId}`) || (!!words(m.text) && page.some((i) => i.type === 'message' && i.message.role === 'you' && i.message.id.startsWith('m:') && i.at >= m.at - 5000 && words(i.message.text) === words(m.text)));
+  const there = (m: Message) => have.has(m.id) || have.has(`n:${m.clientId}`) || page.some((i) => i.type === 'message' && carries(i.message, m.clientId!)) || (!!words(m.text) && page.some((i) => i.type === 'message' && i.message.role === 'you' && i.message.id.startsWith('m:') && i.at >= m.at - 5000 && words(i.message.text) === words(m.text)));
   const mine = unsent().filter((m) => m.topicId === topicId); const done = new Set(mine.filter((m) => !flying.has(m.clientId!) && there(m)).map((m) => m.id));
   if (done.size) keepUnsent((all) => all.filter((m) => !done.has(m.id)));
-  return mine.filter((m) => !done.has(m.id) && !have.has(m.id)).map((m) => ({ type: 'message', at: m.at, message: { ...m, delivery: flying.has(m.clientId!) ? 'sending' : 'failed' } }));
+  return mine.filter((m) => !done.has(m.id) && !have.has(m.id) && !page.some((i) => i.type === 'message' && carries(i.message, m.clientId!))).map((m) => ({ type: 'message', at: m.at, message: { ...m, delivery: flying.has(m.clientId!) ? 'sending' : 'failed' } }));
+}
+const dropping = new Set<string>();
+/** One that waits on the computer goes out unless it is really taken back there. */
+export async function dropHeld(topicId: string, clientId: string) {
+  if (dropping.has(clientId)) return; dropping.add(clientId);
+  try {
+    const r = await api<{ ok: boolean }>(`/api/scheduled/${enc(clientId)}`, { method: 'DELETE' }); dropUnsent(topicId, clientId, false); if (r.ok) return;
+    // Gone from there: sent by now, or taken back by an earlier try.
+    await loadFeed(topicId); if (get().feeds[topicId]?.items.some((i) => i.type === 'message' && carries(i.message, clientId))) toast('It has already gone out', true);
+  } catch { toast('Could not remove it, so it may still go out', true); } finally { dropping.delete(clientId); }
 }
 /** Lets go of a message that did not go out. */
-export function dropUnsent(topicId: string, clientId: string) {
+export function dropUnsent(topicId: string, clientId: string, tell = true) {
   keepUnsent((all) => all.filter((m) => m.clientId !== clientId));
   set((s) => { const f = s.feeds[topicId]; return f ? { feeds: { ...s.feeds, [topicId]: { ...f, items: f.items.filter((i) => key(i) !== `s:${clientId}`) } } } : {}; });
   const p = pageOf(topicId); if (p) keepPage(topicId, { ...p, items: p.items.filter((i) => key(i) !== `s:${clientId}`) });
-  void api(`/api/scheduled/${enc(clientId)}`, { method: 'DELETE' }).catch(() => {});
+  if (tell) void api(`/api/scheduled/${enc(clientId)}`, { method: 'DELETE' }).catch(() => {});
 }
 
 /** Puts the newest page of a chat in place, whether it came from the computer or was kept on this phone. */
@@ -117,11 +128,11 @@ export async function send(topicId: string, text: string, opt: { fileIds?: strin
   try {
     const r = await api(`/api/topics/${enc(topicId)}/send`, { json: { text, clientId, fileIds: opt.fileIds ?? [], via: opt.via, sendAt: opt.sendAt ?? null, ...(opt.re ? { re: opt.re } : {}) } });
     flying.delete(clientId); keepUnsent((all) => all.filter((m) => m.clientId !== clientId));
-    if (r.state === 'scheduled') toast('Scheduled'); else patchSent(topicId, clientId, 'queued');
+    if (r.state === 'scheduled') toast('Scheduled'); else patchSent(topicId, clientId, r.state === 'held' ? 'held' : 'queued');
     return true;
   } catch (e) { flying.delete(clientId); patchSent(topicId, clientId, 'failed'); toast((e as Error).message, true); return false; }
 }
-function patchSent(topicId: string, clientId: string, delivery: Message['delivery']) { set((s) => { const f = s.feeds[topicId]; if (!f) return {}; return { feeds: { ...s.feeds, [topicId]: { ...f, items: f.items.map((i) => (i.type === 'message' && i.message.clientId === clientId ? { ...i, message: { ...i.message, delivery } } : i)) } } }; }); }
+function patchSent(topicId: string, clientId: string, delivery: Message['delivery']) { set((s) => { const f = s.feeds[topicId]; if (!f) return {}; return { feeds: { ...s.feeds, [topicId]: { ...f, items: f.items.map((i) => (i.type === 'message' && key(i) === `s:${clientId}` ? { ...i, message: { ...i.message, delivery } } : i)) } } }; }); }
 
 const openNow = (c: Card) => c.needsYou && ['open', 'late', 'failed'].includes(c.state) && !(c.snoozedUntil && c.snoozedUntil > Date.now());
 /** Puts one thing into a loaded topic, or replaces it where it stands. */

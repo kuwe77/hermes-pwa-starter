@@ -2,11 +2,11 @@
 
 import type { Re } from './reply.ts';
 /** `pa` is the PA's own chat. In a list it opens the PA page. */
-export type TopicKind = 'topic' | 'dm' | 'app' | 'pa' | 'bot';
+export type TopicKind = 'topic' | 'dm' | 'app' | 'pa' | 'bot' | 'group';
 export type TurnState = 'idle' | 'queued' | 'working' | 'waiting';
 
 export interface Topic {
-  /** Stable: `t:<threadId>` for a Telegram topic, `dm` for the direct chat, `app:<sessionId>` for a chat made here, `bot:<name>` for the one chat with another bot. */
+  /** Stable: `t:<threadId>` for a Telegram topic, `dm` for the direct chat, `app:<sessionId>` for a chat made here, `bot:<name>` for the one chat with another bot, `group:<room>` for one with several. */
   id: string;
   kind: TopicKind;
   threadId: string | null;
@@ -36,7 +36,15 @@ export interface Topic {
   away: 'archived' | 'removed' | null;
   /** Who answers, when that is not the main bot. */
   bot: { id: string; role: string; paused: boolean } | null;
+  /** Who is in it, when it is a group. */
+  group?: { members: GroupMember[] } | null;
 }
+/** `id` is the bot's own chat (`bot:<name>`, or `dm` for the main one). `handle` is what an @ calls it by. */
+export interface GroupMember { id: string; name: string; handle: string; paused: boolean; /** Not in Hermes any more, but it keeps its place until taken out. */ gone?: boolean }
+/** A bot that can be put in a group, or why it cannot be right now. */
+export interface GroupSeat { id: string; bot: string; name: string; role: string; can: boolean; paused: boolean }
+/** `why`: `old` Hermes has no groups, `off` it has them but they are not running, `wait` it has not answered yet. */
+export interface GroupSetup { ok: boolean; why: 'old' | 'off' | 'wait' | null; bots: GroupSeat[] }
 /** A name the owner sorts chats under. */
 export interface Category { id: string; name: string }
 
@@ -57,6 +65,8 @@ export interface Message {
   topicId: string;
   role: 'you' | 'assistant' | 'system';
   text: string;
+  /** Who wrote it, in a group. `id` is that bot's own chat. */
+  by?: { id: string; name: string };
   at: number;
   media: MediaItem[];
   /** The message it answers. */
@@ -65,7 +75,10 @@ export interface Message {
   failed?: boolean;
   /** Present on a message that was sent from here and is not in Hermes' history yet. */
   clientId?: string;
-  delivery?: 'sending' | 'queued' | 'sent' | 'failed';
+  /** Other messages of ours that went out in this one, by their `clientId`. */
+  also?: string[];
+  /** `held`: it goes out once the bots of a group are done. */
+  delivery?: 'sending' | 'queued' | 'held' | 'sent' | 'failed';
   steps?: ToolStep[];
 }
 
@@ -128,7 +141,9 @@ export interface TimelinePage { items: TimelineItem[]; before: number | null }
 export interface TopicSession { id: string; title: string | null; startedAt: number; lastAt: number; count: number; current: boolean }
 export interface SearchHit { sessionId: string; topicId: string | null; topicName: string | null; messageId: string; at: number; role: 'you' | 'assistant'; snippet: string }
 
-export interface LiveTurn { topicId: string; state: TurnState; startedAt: number | null; draft: string; steps: ToolStep[]; note: string | null; /** Hermes' own list for this turn, when it keeps one. */ plan?: { done: number; total: number } | null }
+export interface LiveTurn { topicId: string; state: TurnState; startedAt: number | null; draft: string; steps: ToolStep[]; note: string | null; /** Hermes' own list for this turn, when it keeps one. */ plan?: { done: number; total: number } | null; group?: GroupTurn | null }
+/** What the bots of a group are doing. `rest`: they stopped at the most answers in a row and can go on. `stuck`: answers that never came back. */
+export interface GroupTurn { who: { id: string; name: string; doing: string | null }[]; rest: boolean; stuck: { task: string; name: string; again: boolean; skip: boolean }[] }
 
 export type CronRisk = 'safe' | 'careful' | 'blocked';
 export interface Cron {

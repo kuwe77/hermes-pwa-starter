@@ -11,8 +11,10 @@ export interface Parts {
   Mark: ComponentType<{ id: string; name: string; small?: boolean }>;
   /** Beside the name at the top of a chat. */
   Lead: ComponentType<{ id: string }>;
-  /** Over Hermes' first message after someone else spoke. */
-  Face: ComponentType<{ id: string }>;
+  /** Over Hermes' first message after someone else spoke. In a group `id` is the chat of the bot that did, and `name` what it is called. */
+  Face: ComponentType<{ id: string; name?: string }>;
+  /** One bot where there is little room, or several stand together. */
+  Tiny: ComponentType<{ id: string; name: string; size: number; busy?: boolean }>;
   /** Next to the steps while Hermes works. */
   Working: ComponentType<{ id: string; state: TurnState }>;
   /** At the top of a bot's own page. */

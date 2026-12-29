@@ -1,6 +1,6 @@
 {
   "name": "hermes-pwa",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "license": "MIT",
   "description": "A self-hosted phone app for your own Hermes agent: chats, questions, files, schedules, voice and alerts.",

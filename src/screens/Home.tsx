@@ -13,8 +13,9 @@ import { Wave } from '../ui/Wave.tsx';
 import { holds } from '../../shared/pa.ts';
 import { DesignKey } from '../designs/index.tsx';
 import { LimitsKey } from '../ui/Limits.tsx';
-import { inCat, listed, useCats } from '../lib/chats.ts';
-import { CatFoot, Cats, MoreKey } from '../ui/ChatMenu.tsx';
+import { doing, inCat, listed, useCats } from '../lib/chats.ts';
+import { CatFoot, Cats, MoreKey, parting } from '../ui/ChatMenu.tsx';
+import { GroupRow, GroupSheet } from '../ui/Group.tsx';
 import { UpdateBar } from '../ui/UpdateBar.tsx';
 
 export const asks = (c: Card) => c.source === 'question' || c.source === 'approval';
@@ -26,7 +27,7 @@ export const isHere = (t: Pick<Topic, 'id' | 'kind'>, path: string) => path.star
 /** The chat "Hermes" means when none is named: your direct chat, or without Telegram the one you used last. */
 export const front = (topics: Topic[] | null) => topics?.find((t) => t.kind === 'dm') ?? topics?.find((t) => t.kind !== 'pa') ?? null;
 /** What is going on in a topic, in one line. */
-export function useSays(t: Topic) { const step = useApp((s) => (t.turn === 'working' ? s.turns[t.id]?.steps.at(-1)?.label : undefined)); return t.turn === 'waiting' ? 'Waiting for your answer' : t.turn === 'working' ? step ?? 'Thinking' : t.turn === 'queued' ? 'Next in line' : t.last ? (t.last.role === 'you' ? `You: ${t.last.text}` : t.last.text) : t.kind === 'pa' ? 'Nothing to suggest yet' : t.bot?.paused ? 'Paused. Turn it on to chat.' : t.bot?.role || 'Nothing here yet'; }
+export function useSays(t: Topic) { const step = useApp((s) => (t.turn === 'working' ? doing(s.turns[t.id]?.group) ?? s.turns[t.id]?.steps.at(-1)?.label : undefined)); return t.turn === 'waiting' ? 'Waiting for your answer' : t.turn === 'working' ? step ?? 'Thinking' : t.turn === 'queued' ? 'Next in line' : t.last ? (t.last.role === 'you' ? `You: ${t.last.text}` : t.last.text) : t.kind === 'pa' ? 'Nothing to suggest yet' : t.bot?.paused ? 'Paused. Turn it on to chat.' : t.bot?.role || (t.group ? t.group.members.map((m) => m.name).join(', ') : 'Nothing here yet'); }
 export const Signs = ({ t }: { t: Topic }) => <>{t.lockedTo && <Lock size={14} className="muted" aria-label={`Locked to ${t.lockedTo}`} />}{t.notesOnly && <NotebookPen size={15} className="muted" aria-label="Notes only" />}{t.muted && <BellOff size={15} className="muted" aria-label="Muted" />}{t.pinned && <Pin size={15} className="muted" aria-label="Pinned" />}</>;
 export { holds };
 /** What is waiting on them: cards that hold Hermes up right now, and everything, most pressing first. */
@@ -40,8 +41,8 @@ export function CallKey() { const to = useApp((s) => front(s.topics)?.id); retur
 /** Nothing to list yet: no Telegram, and no chat started here. */
 export function FirstChat({ mark }: { mark?: boolean }) { const [make, setMake] = useState(false); return <><Empty mark={mark} title="No chats yet" action={<button className="btn" data-v="primary" onClick={() => setMake(true)}>Start a chat</button>}>Start one here and Hermes answers in it.</Empty>{make && <NewChat onClose={() => setMake(false)} />}</>; }
 export function NewChat({ onClose }: { onClose: () => void }) {
-  const [name, setName] = useState(''); const { now } = useCats();
-  return <Sheet title="New chat" onClose={onClose}><form style={{ display: 'grid', gap: 14 }} onSubmit={async (e) => { e.preventDefault(); const t = await attempt(api<Topic>('/api/topics', { json: { name, category: now?.id } })); if (t) { onClose(); go(topicTo(t.id)); } }}><label className="f">What is it about?<input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Weekend plans" maxLength={60} /></label><p className="sm muted">This chat lives in this app only.</p><button className="btn" data-v="primary" disabled={!name.trim()}>Start</button></form></Sheet>;
+  const [name, setName] = useState(''); const { now } = useCats(); const [group, setGroup] = useState(false); if (group) return <GroupSheet onClose={onClose} />;
+  return <Sheet title="New chat" onClose={onClose}><form style={{ display: 'grid', gap: 14 }} onSubmit={async (e) => { e.preventDefault(); const t = await attempt(api<Topic>('/api/topics', { json: { name, category: now?.id } })); if (t) { onClose(); go(topicTo(t.id)); } }}><label className="f">What is it about?<input className="field" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Weekend plans" maxLength={60} /></label><p className="sm muted">This chat lives in this app only.</p><button className="btn" data-v="primary" disabled={!name.trim()}>Start</button></form><div className="orgroup"><GroupRow on={() => setGroup(true)} /></div></Sheet>;
 }
 function TopicRow({ t }: { t: Topic }) {
   const pulse = useApp((s) => s.pulses[t.id] ?? 0); const path = usePath(); const to = rowTo(t); const text = useSays(t);
@@ -54,8 +55,8 @@ export function PutAway({ n }: { n: number }) {
   const { data, reload } = useLoad(() => api<Topic[]>('/api/topics?archived=1'), [n], 'put away'); const [open, setOpen] = useState(false); const [gone, setGone] = useState<Topic | null>(null);
   if (!data?.length) return null;
   return <><button className="btn" data-v="quiet" style={{ justifySelf: 'center' }} onClick={() => setOpen(true)}><Archive size={18} />{data.length === 1 ? '1 archived chat' : `${data.length} archived chats`}</button>
-    {open && <Sheet title="Archived" onClose={() => setOpen(false)}><div className="list">{data.map((t) => <div key={t.id} className="row"><Mark id={t.id} name={t.name} small /><b className="mid"><span className="wrap2">{t.name}</span></b><button className="btn" data-s="sm" aria-label={`Bring back ${t.name}`} onClick={async () => { if (await attempt(api(`/api/topics/${encodeURIComponent(t.id)}`, { method: 'PATCH', json: { archived: false } }), `${t.name} is back`)) { if (data.length === 1) setOpen(false); reload(); } }}>Bring back</button>{t.kind === 'app' && <button className="ib" aria-label={`Delete ${t.name}`} onClick={() => setGone(t)}><Trash2 size={19} /></button>}</div>)}</div></Sheet>}
-    {gone && <Confirm text={`${gone.name} and every message in it are deleted for good, in Hermes too.`} yes="Delete chat" danger onClose={() => setGone(null)} onYes={() => void attempt(api(`/api/topics/${encodeURIComponent(gone.id)}`, { method: 'DELETE' }), `${gone.name} deleted`).then((r) => { if (!r) return; if (data.length === 1) setOpen(false); reload(); })} />}</>;
+    {open && <Sheet title="Archived" onClose={() => setOpen(false)}><div className="list">{data.map((t) => <div key={t.id} className="row"><Mark id={t.id} name={t.name} small /><b className="mid"><span className="wrap2">{t.name}</span></b><button className="btn" data-s="sm" aria-label={`Bring back ${t.name}`} onClick={async () => { if (await attempt(api(`/api/topics/${encodeURIComponent(t.id)}`, { method: 'PATCH', json: { archived: false } }), `${t.name} is back`)) { if (data.length === 1) setOpen(false); reload(); } }}>Bring back</button>{(t.kind === 'app' || t.kind === 'group') && <button className="ib" aria-label={`Delete ${t.name}`} onClick={() => setGone(t)}><Trash2 size={19} /></button>}</div>)}</div></Sheet>}
+    {gone && <Confirm text={parting(gone).text} yes={parting(gone).yes} danger onClose={() => setGone(null)} onYes={() => void attempt(api(`/api/topics/${encodeURIComponent(gone.id)}`, { method: 'DELETE' }), `${gone.name} deleted`).then((r) => { if (!r) return; if (data.length === 1) setOpen(false); reload(); })} />}</>;
 }
 export function TopicList() {
   const topics = useApp((s) => s.topics); const { live, all } = useAsks(); const { now } = useCats(); const rows = inCat(listed(topics) ?? [], now);

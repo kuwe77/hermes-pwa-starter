@@ -35,7 +35,7 @@ import * as categories from './categories.ts';
 let seen = { at: 0, name: 'dev' };
 function latest(): string { try { const f = path.join(DIST, 'index.html'); const at = fs.statSync(f).mtimeMs; if (at !== seen.at) seen = { at, name: fs.readFileSync(f, 'utf8').match(/\/assets\/[\w.-]+\.(?:js|css)/g)?.join() || 'dev' }; return seen.name; } catch { return 'dev'; } }
 
-export async function build(opts: { dbFile?: string; connect?: boolean; call?: (bot: string) => GatewayLink } = {}) {
+export async function build(opts: { dbFile?: string; connect?: boolean; call?: (bot: string) => GatewayLink; rooms?: () => GatewayLink } = {}) {
   const db = openStore(opts.dbFile);
   const bus = createBus();
   const gw = new GatewayLink();
@@ -73,7 +73,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean; call?: (
   app.use('/api/*', auth.guard);
 
   const base = { db, bus, gw, settings, cards, files, push, audit };
-  const chat = createChat(app, base, opts.call);
+  const chat = createChat(app, base, opts.call, opts.rooms ?? (opts.connect === false ? null : () => new GatewayLink(undefined, true)));
   const ctx: Ctx & { cards: typeof cards } = { ...base, topics: chat };
 
   const updates = update.register(app, ctx);

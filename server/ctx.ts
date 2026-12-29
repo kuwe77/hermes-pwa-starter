@@ -26,13 +26,15 @@ export interface TopicsApi {
   bySession(sessionId: string): Topic | null;
   /** Send as the owner into a topic's live session. Resolves once Hermes admits it. */
   /** `asked`: they pressed something that promises Hermes acts on it, so it goes out even where typed messages are only kept as notes. */
-  send(topicId: string, input: { text: string; clientId: string; asked?: boolean; fileIds?: string[]; via?: 'app' | 'voice'; sendAt?: number | null; voiceContext?: string; re?: Re | null }): Promise<{ clientId: string; state: 'queued' | 'scheduled' | 'saved' }>;
+  send(topicId: string, input: { text: string; clientId: string; asked?: boolean; fileIds?: string[]; via?: 'app' | 'voice'; sendAt?: number | null; voiceContext?: string; re?: Re | null }): Promise<{ clientId: string; state: 'queued' | 'held' | 'scheduled' | 'saved' }>;
   /** A new chat that lives in this app only. */
   create(name: string): Promise<Topic>;
   /** Puts a chat of this app away, or brings it back. False when there is no such chat. */
   putAway(topicId: string, away: boolean): boolean;
   /** Where a chat is talked about with Hermes: whose line, under which id, and the history it is written in (the main one when missing). Null before its first message. */
   line(topicId: string): { gw: GatewayLink; sessionId: string; db?: DatabaseSync } | null;
+  /** The last things said in a group, oldest first, with who said them. Null for a chat with one bot. */
+  talk(topicId: string, limit: number): { id: string; who: string | null; text: string; at: number }[] | null;
   /** Looks again at which bots there are. */
   roll(): Promise<void>;
   /** Mark something new so the list refreshes. */

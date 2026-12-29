@@ -35,14 +35,14 @@ export async function lifecycle(ctl: typeof control, verb: 'serve-profile' | 'un
 /** Names Hermes is serving now, the main one as `default`. */
 export const served = (id: any) => new Set<string>((id.served_profiles ?? []).map((p: any) => (typeof p === 'string' ? p : p.profile_id === id.hermes_home ? 'default' : path.basename(p.profile_id ?? p.home ?? ''))));
 
-/** `bot`: a line to that bot instead of the main one. One gateway speaks for every bot, with or without Telegram. */
-export async function ticket(bot?: string): Promise<{ url: string; protocols: string[]; codeSha: string }> {
+/** `bot`: a line to that bot instead of the main one. One gateway speaks for every bot, with or without Telegram. `every`: a line that may speak for all of them at once, which groups need. */
+export async function ticket(bot?: string, every = false): Promise<{ url: string; protocols: string[]; codeSha: string }> {
   let id = await control('identify').catch((e) => { if (!bot) throw e; return null; }); let door = HERMES_HOME; const home = bot ? path.join(HERMES_HOME, 'profiles', bot) : null;
   if (home && !(id && served(id).has(bot!))) {
     // It may have a gateway of its own. If not, the main one takes it in, so there is nothing to set up.
     const own = await control('identify', undefined, 8000, home).catch(() => null);
     if (own) { id = own; door = home; } else { if (!id) throw new Error('Hermes is not running'); const r = await lifecycle(control, 'serve-profile', bot!); if (r?.error) throw new Error(String(r.error)); id = await control('identify'); }
   }
-  const t = await control('session-ticket', { profile_id: home ?? id.hermes_home, instance_id: id.instance_id, purpose: 'interactive' }, 8000, door);
+  const t = await control('session-ticket', { profile_id: home ?? id.hermes_home, instance_id: id.instance_id, purpose: 'interactive', ...(every ? { scope: 'host' } : {}) }, 8000, door);
   return { url: String(id.api_origin).replace(/^http/, 'ws') + '/api/ws', protocols: ['hermes-gateway-v1', 'hermes-gateway-ticket.' + t.ticket], codeSha: String(id.code_sha || '') };
 }

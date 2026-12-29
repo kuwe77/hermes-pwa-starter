@@ -10,7 +10,7 @@ export function reOf(i: TimelineItem, by = 'Hermes'): Re {
   const id = key(i); const join = (all: (string | null | undefined | false)[]) => all.filter(Boolean).join('\n\n').slice(0, RE_MAX);
   const files = (m: { fileId: string; missing?: boolean }[]) => { const f = m.filter((x) => x.fileId && !x.missing).map((x) => x.fileId); return f.length ? { files: f } : {}; };
   if (i.type === 'event') return { id, kind: 'card', who: 'Alert', text: join([i.event.title, i.event.body, i.event.url]) };
-  if (i.type === 'message') { const m = i.message; return { id, kind: m.role === 'you' ? 'you' : 'assistant', who: m.role === 'you' ? 'You' : by, text: m.text.slice(0, RE_MAX) || m.media.map((x) => x.name).join(', '), ...files(m.media) }; }
+  if (i.type === 'message') { const m = i.message; return { id, kind: m.role === 'you' ? 'you' : 'assistant', who: m.role === 'you' ? 'You' : m.by?.name ?? by, ...(m.by?.id ? { by: m.by.id } : {}), text: m.text.slice(0, RE_MAX) || m.media.map((x) => x.name).join(', '), ...files(m.media) }; }
   const c = i.card; const asks = c.source === 'question' || c.source === 'approval';
   return { id, kind: asks ? 'assistant' : 'card', who: c.label ?? SRC[c.source], text: join([c.title, c.body, ...(c.variants ?? []).map((v) => `${v.label}:\n${v.body}`), c.poll?.options.map((o) => `- ${o.label}`).join('\n'), c.result, c.link?.url]), ...files(c.media) };
 }

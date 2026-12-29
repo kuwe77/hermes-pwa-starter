@@ -64,6 +64,7 @@ Questions work the same way. Pick one of the answers Hermes offers, or type your
 - **Usage.** How much of each AI plan is used, at the top of the chats page, plus tokens by day, topic, bot and model.
 - **A chat with every bot.** Each bot in your Hermes has its own chat here, with nothing to set up and no Telegram. It goes on with the same chat Hermes Desktop keeps for that bot.
 - **Categories.** Put chats and bots under names of your own. Hold a chat on the phone, or right-click it on a computer, to pin, move, mute, rename, archive or delete it.
+- **Groups of bots.** Put two to six of your bots in one chat. All of them answer, one after another, and they can ask each other. Write `@` and a name to ask only one. Press + and choose New group. It needs Hermes 0.23 or newer.
 - **Bots.** See, change, pause or add the bots in your Hermes.
 
 ### A PA that suggests, and waits for your yes

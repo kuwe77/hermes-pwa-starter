@@ -310,6 +310,7 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
     if (typeof b.sdp !== 'string' || !b.sdp.startsWith('v=0') || !b.sdp.includes('m=audio')) throw new HttpError(400, 'The phone did not offer a valid call. Close it and try again.', 'bad_sdp');
     if (b.sdp.length > MAX_SDP) throw new HttpError(413, 'The call offer from the phone is too large', 'too_big');
     const topic = topicOf(b.topicId);
+    if (topic.kind === 'group') throw new HttpError(409, 'A group cannot be called yet. Call one of the bots instead.', 'group');
     if (topic.notesOnly) throw new HttpError(409, 'This chat only saves notes, so nobody can answer a call here. Turn that off first.', 'notes_only');
     if (b.voice != null && !VOICES.includes(b.voice)) throw new HttpError(400, 'That voice is not available. Pick another one.', 'bad_voice');
     const chosen = b.voice ?? ctx.settings.get().voice; const voice = VOICES.includes(chosen) ? chosen : VOICES[0];

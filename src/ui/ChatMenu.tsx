@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Archive, ArrowLeft, ArrowRight, Bell, BellOff, Check, ChevronLeft, ChevronRight, CircleStop, Folder, FolderPlus, Info, ListChecks, Mail, MailOpen, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2, type LucideIcon } from 'lucide-react';
 import type { Category, Topic } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { ask, change, leaveChat, listed, openCat, stays, useAsked, useCats, whoIn, type Part, type Spot } from '../lib/chats.ts';
+import { ask, cap, change, leaveChat, listed, openCat, stays, useAsked, useCats, whoIn, type Part, type Spot } from '../lib/chats.ts';
 import { watchHolds } from '../lib/hold.ts';
 import { go } from '../lib/router.ts';
 import { attempt, toast, useApp } from '../lib/store.ts';
@@ -39,6 +39,7 @@ const known = (c: Category) => useApp.setState((s) => (s.me && !s.me.settings.ca
 
 /** What deleting means differs: a chat of this app goes for good, one of Telegram's only leaves this list. */
 export function parting(t: Topic): { word: string; text: string; yes: string } {
+  if (t.kind === 'group') return { word: 'Delete group', text: `${t.name} and every message in it are deleted for good, in Hermes too. The bots in it stay.`, yes: 'Delete group' };
   const kept = t.kind === 'app' || t.kind === 'bot';
   return kept ? { word: t.kind === 'bot' ? 'Delete conversation' : 'Delete', text: t.kind === 'bot' ? `Your whole conversation with ${t.name} is deleted for good, in Hermes too. ${t.name} itself stays, and you can start again any time.` : `${t.name} and every message in it are deleted for good, in Hermes too.`, yes: t.kind === 'bot' ? 'Delete conversation' : 'Delete chat' }
     : { word: 'Remove from list', text: `${t.name} leaves this app. Telegram and Hermes keep everything, and it comes back here with the next message.`, yes: 'Remove from list' };
@@ -54,7 +55,7 @@ function Options({ t, part: first, at, onClose }: { t: Topic; part: Part; at?: S
   const into = (c: Category | null) => { onClose(); void change(t.id, { category: c?.id ?? null }, c ? `${t.name} is in ${c.name}` : `${t.name} is out of ${mine?.name ?? 'its category'}`); };
   if (part === 'delete') return <Confirm text={out.text} yes={out.yes} danger onClose={onClose} onYes={() => void remove(t)} />;
   const back = first === 'menu' && <button type="button" className="optback" onClick={() => setPart(part === 'new' && cats.length ? 'category' : 'menu')}><ChevronLeft size={18} />{part === 'rename' ? 'Rename' : part === 'new' ? 'New category' : 'Category'}</button>;
-  if (part === 'rename') return <Frame at={at} title={first === 'menu' ? t.name : 'Rename'} onClose={onClose}>{back}<Naming label="Name in this app" start={t.name} yes="Save" onSave={async (name) => { if (await change(t.id, { name })) onClose(); }} /></Frame>;
+  if (part === 'rename') return <Frame at={at} title={first === 'menu' ? t.name : 'Rename'} onClose={onClose}>{back}<Naming label={t.kind === 'group' ? 'Group name' : 'Name in this app'} start={t.name} yes="Save" onSave={async (name) => { if (await change(t.id, { name })) onClose(); }} /></Frame>;
   if (part === 'new' || (part === 'category' && !cats.length)) return <Frame at={at} title={first === 'menu' ? t.name : 'New category'} onClose={onClose}>{back}<Naming label="Category name" yes="Create" onSave={async (name) => { const c = await make(name); if (c) { known(c); into(c); } }} /></Frame>;
   if (part === 'category') return <Frame at={at} title={first === 'menu' ? t.name : 'Category'} onClose={onClose}>{back}<Menu label="Category">{cats.map((c) => <button key={c.id} type="button" role="menuitemradio" aria-checked={c.id === t.category} className="row" onClick={() => into(c.id === t.category ? null : c)}><Folder size={20} strokeWidth={1.9} /><span className="mid clip">{c.name}</span>{c.id === t.category && <Check size={19} color="var(--accent-ink)" />}</button>)}<Opt icon={Plus} on={() => setPart('new')}>New category</Opt>{mine && <Opt icon={FolderPlus} on={() => into(null)}>{`Take out of ${mine.name}`}</Opt>}</Menu></Frame>;
   return <Frame at={at} title={t.name} onClose={onClose}><Menu label={`Options for ${t.name}`}>
@@ -62,7 +63,7 @@ function Options({ t, part: first, at, onClose }: { t: Topic; part: Part; at?: S
     <Opt icon={Folder} hint={mine?.name} more on={() => setPart('category')}>{mine ? 'Category' : 'Add to category'}</Opt>
     <Opt icon={t.unread ? MailOpen : Mail} on={did(() => change(t.id, { unread: !t.unread }))}>{t.unread ? 'Mark as read' : 'Mark as unread'}</Opt>
     <Opt icon={t.muted ? Bell : BellOff} on={did(() => change(t.id, { muted: !t.muted }))}>{t.muted ? 'Unmute' : 'Mute'}</Opt>
-    {(t.turn === 'working' || t.turn === 'waiting') && <Opt icon={CircleStop} on={did(() => attempt(api(`/api/topics/${E(t.id)}/stop`, { method: 'POST' }), `${whoIn(t)} was told to stop`))}>Stop what it is doing</Opt>}
+    {(t.turn === 'working' || t.turn === 'waiting') && <Opt icon={CircleStop} on={did(() => attempt(api(`/api/topics/${E(t.id)}/stop`, { method: 'POST' }), `${cap(whoIn(t))} was told to stop`))}>Stop what it is doing</Opt>}
     {!stays(t) && <Opt icon={Pencil} on={() => setPart('rename')}>Rename</Opt>}
     {t.kind === 'bot' && t.bot && <Opt icon={Info} on={did(() => go(`/bots/${E(t.bot!.id)}`))}>About this bot</Opt>}
     {!stays(t) && <><Opt icon={Archive} on={did(() => (t.away ? change(t.id, { archived: false }) : archive(t)))}>{t.away ? 'Bring back' : 'Archive'}</Opt>{(t.kind !== 'bot' || t.sessionId) && <Opt icon={Trash2} bad on={() => setPart('delete')}>{out.word}</Opt>}</>}

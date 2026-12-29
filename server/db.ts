@@ -14,6 +14,9 @@ export function openStore(file = path.join(DATA_DIR, 'app.db')): DatabaseSync {
     CREATE TABLE IF NOT EXISTS app_topics(session_id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sent(client_id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, session_id TEXT, text TEXT NOT NULL, files TEXT NOT NULL DEFAULT '[]', via TEXT NOT NULL DEFAULT 'app', at INTEGER NOT NULL, state TEXT NOT NULL, admission_id TEXT, send_at INTEGER, error TEXT);
     CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, text TEXT NOT NULL, files TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS groups(room_id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL, revision INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS group_log(room_id TEXT NOT NULL, seq INTEGER NOT NULL, event_id TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, bot TEXT, name TEXT, text TEXT NOT NULL DEFAULT '', talk TEXT, state TEXT, client TEXT, PRIMARY KEY(room_id, seq));
+    CREATE INDEX IF NOT EXISTS group_log_at ON group_log(room_id, at);
     CREATE TABLE IF NOT EXISTS cards(id TEXT PRIMARY KEY, source TEXT NOT NULL, topic_id TEXT, json TEXT NOT NULL, state TEXT NOT NULL, needs_you INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, snoozed_until INTEGER, private TEXT NOT NULL DEFAULT '{}');
     CREATE INDEX IF NOT EXISTS cards_topic ON cards(topic_id, created_at);
     CREATE INDEX IF NOT EXISTS cards_open ON cards(needs_you, state, created_at);

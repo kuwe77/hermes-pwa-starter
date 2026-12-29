@@ -17,10 +17,11 @@ export class GatewayLink extends EventEmitter {
   private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void; t: NodeJS.Timeout }>();
   private retry = 0;
   private stopped = false;
-  readonly bot?: string;
-  constructor(bot?: string) { super(); this.bot = bot; }
+  readonly bot?: string; readonly every: boolean;
+  /** `every`: the line groups use. It may speak for all the bots, and it takes no requests: those stay with the main one. */
+  constructor(bot?: string, every = false) { super(); this.bot = bot; this.every = every; }
 
-  start() { void this.dial(); }
+  start() { this.stopped = false; void this.dial(); }
   stop() { this.stopped = true; this.ws?.close(); }
 
   private set(state: LinkState) { if (this.state !== state) { this.state = state; this.emit('state', state); } }
@@ -28,7 +29,7 @@ export class GatewayLink extends EventEmitter {
   private async dial() {
     if (this.stopped) return;
     try {
-      const t = await ticket(this.bot);
+      const t = await ticket(this.bot, this.every);
       const ws = new WebSocket(t.url, t.protocols);
       this.ws = ws;
       // A socket given up on can still speak or close much later; only the current one counts.
@@ -36,12 +37,12 @@ export class GatewayLink extends EventEmitter {
       ws.onclose = () => { if (this.ws === ws) this.dropped(); };
       ws.onerror = () => {};
       await new Promise<void>((ok, no) => { ws.onopen = () => ok(); setTimeout(() => no(new Error('open timeout')), 10_000).unref(); ws.addEventListener('close', () => no(new Error('closed'))); });
-      await this.rpc('client.capabilities', { server_requests: true });
+      if (!this.every) await this.rpc('client.capabilities', { server_requests: true });
       this.retry = 0;
       this.set('live');
       this.emit('up');
     } catch (e) {
-      const ws = this.ws; this.dropped();
+      const ws = this.ws; this.dropped(); this.emit('fault', e);
       try { ws?.close(); } catch {}
     }
   }

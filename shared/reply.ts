@@ -9,6 +9,8 @@ export interface Re {
   text: string;
   /** Files that came with it. */
   files?: string[];
+  /** The chat of the bot that said it, in a group. */
+  by?: string;
 }
 /** As long as a Telegram message can be, so a long card still fits whole. */
 export const RE_MAX = 4000;
@@ -19,7 +21,7 @@ export function toRe(b: any): Re | null {
   if (!b || typeof b !== 'object') return null;
   const text = typeof b.text === 'string' ? cut(b.text.trim(), RE_MAX) : ''; const files = Array.isArray(b.files) ? b.files.map(String).slice(0, 10) : [];
   if (!text && !files.length) return null;
-  return { ...(typeof b.id === 'string' ? { id: b.id.slice(0, 200) } : {}), kind: b.kind === 'you' || b.kind === 'card' ? b.kind : 'assistant', who: typeof b.who === 'string' && b.who.trim() ? b.who.trim().slice(0, 60) : null, text, ...(files.length ? { files } : {}) };
+  return { ...(typeof b.id === 'string' ? { id: b.id.slice(0, 200) } : {}), kind: b.kind === 'you' || b.kind === 'card' ? b.kind : 'assistant', who: typeof b.who === 'string' && b.who.trim() ? b.who.trim().slice(0, 60) : null, text, ...(files.length ? { files } : {}), ...(typeof b.by === 'string' && /^(dm|bot:[\w.-]{1,64})$/.test(b.by) ? { by: b.by } : {}) };
 }
 
 const CARD = 'an earlier scheduled cron delivery';

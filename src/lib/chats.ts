@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Category, Topic } from '../../shared/types.ts';
+import type { Category, LiveTurn, Topic } from '../../shared/types.ts';
 import { api } from './api.ts';
 import { go } from './router.ts';
 import { toast, useApp } from './store.ts';
@@ -8,7 +8,10 @@ const E = encodeURIComponent; const LAST = 'chat-category';
 /** What belongs on the list of chats: everything that was not archived or taken off it. */
 export const listed = (topics: Topic[] | null) => topics?.filter((t) => !t.away) ?? null;
 /** Who answers in a chat. */
-export const whoIn = (t?: Pick<Topic, 'kind' | 'name'>) => (t?.kind === 'bot' ? t.name : 'Hermes');
+export const whoIn = (t?: Pick<Topic, 'kind' | 'name'>) => (t?.kind === 'group' ? 'the group' : t?.kind === 'bot' ? t.name : 'Hermes');
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Who in a group is doing what right now. */
+export const doing = (g: LiveTurn['group']) => { const w = g?.who ?? []; return !w.length ? null : w.length === 1 ? (w[0].doing ? `${w[0].name}: ${w[0].doing}` : `${w[0].name} is thinking`) : `${w.slice(0, -1).map((x) => x.name).join(', ')} and ${w.at(-1)!.name} are thinking`; };
 /** Hermes itself and the PA page are always there. */
 export const stays = (t: Topic) => t.kind === 'dm' || t.kind === 'pa';
 

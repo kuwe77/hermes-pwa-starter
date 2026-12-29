@@ -21,7 +21,7 @@ export function cast(topics: Pick<Topic, 'id' | 'name' | 'kind' | 'lockedTo'>[],
   for (const [b, l] of Object.entries(BOTS)) take(`bot:${b}`, l); for (const [id, l] of Object.entries(known)) if (l in CLAY && !out.has(id)) take(id, l as Look);
   // What the name asks for, else a spare one, else the one the fewest others have.
   const give = (id: string, want?: Look) => { if (out.has(id)) return; if (want && !used.get(want)) return take(id, want); const least = Math.min(...used.values()); const free = [...SPARE, ...ALL.filter((l) => !SPARE.includes(l))].filter((l) => used.get(l) === least); take(id, free[sum(id) % Math.min(free.length, SPARE.length)]); };
-  const own = topics.filter((t) => t.id !== 'dm' && t.kind !== 'bot' && !t.lockedTo); const fit = (t: (typeof own)[number]) => FITS.find(([r]) => r.test(t.name.toLowerCase()))?.[1]; const old = (a: { id: string }, b: { id: string }) => Number(a.id.slice(2)) - Number(b.id.slice(2)) || (a.id < b.id ? -1 : 1);
+  const own = topics.filter((t) => t.id !== 'dm' && t.kind !== 'bot' && t.kind !== 'group' && !t.lockedTo); const fit = (t: (typeof own)[number]) => FITS.find(([r]) => r.test(t.name.toLowerCase()))?.[1]; const old = (a: { id: string }, b: { id: string }) => Number(a.id.slice(2)) - Number(b.id.slice(2)) || (a.id < b.id ? -1 : 1);
   for (const t of own.filter((t) => t.kind !== 'app').sort(old)) give(t.id, fit(t)); for (const b of [...bots].sort()) give(`bot:${b}`); for (const t of own.filter((t) => t.kind === 'app').sort(old)) give(t.id, fit(t));
   // A chat that belongs to one bot has that bot's face; only its mark differs.
   for (const t of topics) if (t.lockedTo) out.set(t.id, out.get(`bot:${t.lockedTo}`) ?? 'general');

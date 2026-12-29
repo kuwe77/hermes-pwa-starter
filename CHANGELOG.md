@@ -2,6 +2,14 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.0
+
+- Make a group of two to six bots. They answer one after another and can ask each other. Press + and choose New group.
+- In a group, write @ and a name to ask only that bot, or answer one of its messages.
+- What you write while they work waits until they finish. Stop is always there, and sends it at once.
+- In the Crew design, what a bot says stands on a white bubble again.
+- Groups need a recent Hermes. If yours is too old, the app tells you to update it.
+
 ## 0.7.1
 
 - The Category button above your chats is gone. Make a category from a chat's own options instead: hold it, or right-click it on a computer.

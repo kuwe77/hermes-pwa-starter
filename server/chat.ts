@@ -13,6 +13,7 @@ import { paStore } from './pa.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { BOT_CHAT, botChat, botDb, countSince, laneSessions, lastRow, page, parts, planFrom, planNow, routes, search, sessionInfo, topicOfKey, type Row } from './hermes/history.ts';
 import { homeOf, whoIs } from './bots.ts';
+import { createGroups, isGroup } from './groups.ts';
 import { watchAnswers } from './hermes/answered.ts';
 import { cleanAssistant, preview, typed } from './hermes/clean.ts';
 import type { GwEvent } from './hermes/link.ts';
@@ -21,7 +22,7 @@ import { toolLabel } from './hermes/tools.ts';
 
 /** `sessionId` is the part of the chat being written now. `owner` is what Hermes calls the whole chat. They differ once a chat that is not Telegram's gets long or starts over. */
 interface Lane { topicId: string; bot: string | null; owner: string; sessionId: string; sessionKey: string | null; made: number; generation: number; subscribed: boolean; model: string | null; tries: number; retryAt: number }
-interface Live { state: TurnState; startedAt: number | null; draft: string; steps: ToolStep[]; note: string | null; plan: LiveTurn['plan']; admission: string | null; stopped: boolean }
+interface Live { state: TurnState; startedAt: number | null; draft: string; steps: ToolStep[]; note: string | null; plan: LiveTurn['plan']; group?: LiveTurn['group']; admission: string | null; stopped: boolean }
 
 const EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' };
 /** Said the way Hermes says it for a file from Telegram, so Hermes knows what to do with it and `cleanUser` takes it out of their words again. */
@@ -42,9 +43,9 @@ const fenced = (cmd: string) => { const f = '`'.repeat(Math.max(3, ...[...cmd.ma
 const ASKS: Record<string, string> = { sudo: 'the password of your computer', secret: 'a secret key', 'vault.unlock_prompt': 'your vault password', 'vault.save_login': 'a login to save', 'vault.code': 'a sign-in code' };
 const PALETTE = ['#2dd4bf', '#fb923c', '#38bdf8', '#a3e635', '#f472b6', '#fbbf24', '#818cf8', '#4ade80'];
 
-export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot: string) => new GatewayLink(bot)): TopicsApi & { start(): void } {
+export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot: string) => new GatewayLink(bot), rooms: (() => GatewayLink) | null = null): TopicsApi & { start(): void } {
   const { db, bus, gw } = ctx;
-  for (const col of ['sent ADD COLUMN voice TEXT', 'sent ADD COLUMN re TEXT', 'notes ADD COLUMN re TEXT', 'topic_prefs ADD COLUMN category TEXT', 'topic_prefs ADD COLUMN archived INTEGER', 'topic_prefs ADD COLUMN removed_at INTEGER', 'topic_prefs ADD COLUMN marked INTEGER']) try { db.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
+  for (const col of ['sent ADD COLUMN voice TEXT', 'sent ADD COLUMN re TEXT', 'sent ADD COLUMN joined TEXT', 'notes ADD COLUMN re TEXT', 'topic_prefs ADD COLUMN category TEXT', 'topic_prefs ADD COLUMN archived INTEGER', 'topic_prefs ADD COLUMN removed_at INTEGER', 'topic_prefs ADD COLUMN marked INTEGER']) try { db.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
   const lanes = new Map<string, Lane>();
   const bySid = new Map<string, Lane>();
   const live = new Map<string, Live>();
@@ -55,7 +56,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const unreadFrom = Number((db.prepare("SELECT value FROM kv WHERE key='unread_from'").get() as { value: string }).value);
 
   const turnOf = (id: string) => { let t = live.get(id); if (!t) live.set(id, (t = blank())); return t; };
-  const toTurn = (id: string): LiveTurn => { const t = turnOf(id); return { topicId: id, state: t.state, startedAt: t.startedAt, draft: t.draft, steps: t.steps, note: t.note, plan: t.plan }; };
+  const toTurn = (id: string): LiveTurn => { const t = turnOf(id); return { topicId: id, state: t.state, startedAt: t.startedAt, draft: t.draft, steps: t.steps, note: t.note, plan: t.plan, ...(t.group ? { group: t.group } : {}) }; };
   const emitTurn = (id: string) => { bus.emit({ type: 'turn', turn: toTurn(id) }); touch(id); };
 
   /** Topic names come from config.json; a name given in the app wins. */
@@ -71,8 +72,13 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const lineTo = (lane: Pick<Lane, 'bot'>) => (lane.bot ? lines.get(lane.bot) ?? null : gw);
   const db4 = (lane: Pick<Lane, 'bot'>): DatabaseSync | undefined => (lane.bot ? botDb(lane.bot) ?? undefined : undefined);
   /** Who answers here, by name. */
-  const whose = (id: string) => (id.startsWith('bot:') ? mates.find((m) => `bot:${m.id}` === id)?.name ?? id.slice(4) : ASSISTANT);
+  const whose = (id: string) => (isGroup(id) ? (groups.has(id) ? groups.about(id).name : 'The group') : id.startsWith('bot:') ? mates.find((m) => `bot:${m.id}` === id)?.name ?? id.slice(4) : ASSISTANT);
   /** One that belongs to someone else keeps its chats to itself, so it has none here. */
+  const groups = createGroups(app, ctx, {
+    people: () => [{ bot: 'default', id: 'dm', name: ASSISTANT, role: 'Main assistant', paused: false }, ...mates.map((m) => ({ bot: m.id, id: `bot:${m.id}`, name: m.name, role: m.role, paused: paused(m.id) }))],
+    turn: (id) => turnOf(id), changed: (id) => emitTurn(id), refresh: (id) => { touch(id); bus.emit({ type: 'refresh', topicId: id }); }, rebuild: () => rebuild(), topic: (id) => api.get(id), unsent: (c) => unsent(c),
+    forgotten: (id) => { live.delete(id); lastCache.delete(id); }, known: (id) => known(id),
+  }, rooms);
   async function roll() {
     if (gw.state !== 'live') return;
     const r = await gw.rpc('profiles.list').catch(() => null); if (!Array.isArray(r?.profiles)) return;
@@ -169,12 +175,12 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   let timer: NodeJS.Timeout | null = null;
   function touch(id: string) { lastCache.delete(id); timer ??= setTimeout(() => { timer = null; rebuild(); }, 120); }
   function newest(topicId: string, sessionId: string, readAt: number): { last: Topic['last']; unread: number } {
-    const at = lanes.get(topicId) ?? { bot: null }; const d = db4(at); const mine = !at.bot || d ? sessionId : ''; const row = mine ? lastRow(mine, d) : null; const card = ctx.cards.forTopic(topicId, Number.MAX_SAFE_INTEGER, 1)[0];
+    const g = isGroup(topicId); const at = lanes.get(topicId) ?? { bot: null }; const d = db4(at); const mine = !at.bot || d ? sessionId : ''; const row = mine ? lastRow(mine, d) : null; const said = g ? groups.last(topicId) : null; const card = ctx.cards.forTopic(topicId, Number.MAX_SAFE_INTEGER, 1)[0];
     const ev = db.prepare('SELECT title, at FROM events WHERE topic_id=? ORDER BY at DESC LIMIT 1').get(topicId) as { title: string; at: number } | undefined;
-    const all: Topic['last'][] = [row && { role: row.role === 'user' ? 'you' : 'assistant', text: preview(row.clean.text) || 'Sent a file', at: row.at }, card ? { role: 'card', text: preview(card.title), at: card.createdAt } : null, ev ? { role: 'card', text: preview(ev.title), at: ev.at } : null];
+    const all: Topic['last'][] = [said, row && { role: row.role === 'user' ? 'you' : 'assistant', text: preview(row.clean.text) || 'Sent a file', at: row.at }, card ? { role: 'card', text: preview(card.title), at: card.createdAt } : null, ev ? { role: 'card', text: preview(ev.title), at: ev.at } : null];
     // A badge means new since they last looked, so opening the topic always clears it. What still wants an answer lives in Needs you.
     const more = (sql: string) => (db.prepare(sql).get(topicId, readAt) as { n: number }).n;
-    return { last: all.filter((x) => !!x).sort((a, b) => b.at - a.at)[0] ?? null, unread: (mine ? countSince(mine, readAt, d) : 0) + more("SELECT count(*) n FROM cards WHERE topic_id=? AND created_at>? AND ((source='cron' AND needs_you=0) OR (needs_you=1 AND state IN ('open','late','failed')))") + more('SELECT count(*) n FROM events WHERE topic_id=? AND at>?') };
+    return { last: all.filter((x) => !!x).sort((a, b) => b.at - a.at)[0] ?? null, unread: (g ? groups.count(topicId, readAt) : mine ? countSince(mine, readAt, d) : 0) + more("SELECT count(*) n FROM cards WHERE topic_id=? AND created_at>? AND ((source='cron' AND needs_you=0) OR (needs_you=1 AND state IN ('open','late','failed')))") + more('SELECT count(*) n FROM events WHERE topic_id=? AND at>?') };
   }
   // Read each time, not kept: files also arrive and go by themselves, from the folders Hermes fills.
   const newestFile = db.prepare("SELECT id,name,kind,mime,at FROM files WHERE topic_id=? AND origin<>'you' AND url IS NULL AND stored_path IS NOT NULL ORDER BY at DESC, rowid DESC LIMIT 1");
@@ -188,18 +194,19 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     return list.map((l) => {
       const thread = l.topicId.startsWith('t:') ? l.topicId.slice(2) : null;
       const mate = l.topicId.startsWith('bot:') ? mates.find((m) => `bot:${m.id}` === l.topicId) : null;
-      const base = mate ? { name: mate.name, color: mate.accent } : thread ? names.get(thread) ?? { name: `Topic ${thread}`, color: PALETTE[Number(thread) % 8] } : l.topicId === 'dm' ? { name: ASSISTANT, color: '#0f766e' } : { name: appNames.get(l.topicId) ?? 'New chat', color: PALETTE[l.sessionId.charCodeAt(8) % 8] };
+      const group = isGroup(l.topicId) ? groups.about(l.topicId) : null;
+      const base = group ? { name: group.name, color: PALETTE[[...l.topicId].reduce((n, x) => n + x.charCodeAt(0), 0) % 8] } : mate ? { name: mate.name, color: mate.accent } : thread ? names.get(thread) ?? { name: `Topic ${thread}`, color: PALETTE[Number(thread) % 8] } : l.topicId === 'dm' ? { name: ASSISTANT, color: '#0f766e' } : { name: appNames.get(l.topicId) ?? 'New chat', color: PALETTE[l.sessionId.charCodeAt(8) % 8] };
       const p = prefs.get(l.topicId);
       let c = lastCache.get(l.topicId);
       if (!c || c.sid !== l.sessionId) { c = { sid: l.sessionId, ...newest(l.topicId, l.sessionId, Math.max(p?.read_at ?? 0, unreadFrom)) }; lastCache.set(l.topicId, c); }
       const t = turnOf(l.topicId);
-      return { id: l.topicId, kind: thread ? 'topic' : mate ? 'bot' : l.topicId === 'dm' ? 'dm' : l.topicId === paId ? 'pa' : 'app', threadId: thread, name: p?.name || base.name, color: p?.color || base.color, sessionId: l.sessionId || null, lockedTo: thread ? TOPIC_BOTS[thread] ?? null : null, model: l.model, turn: t.state, turnStartedAt: t.startedAt, plan: t.state === 'idle' ? null : t.plan, unread: Math.max(c.unread, p?.marked ? 1 : 0), openCards: open.filter((x) => x.topicId === l.topicId).length, last: c.last, file: latestFile(l.topicId), pinned: !!p?.pinned, muted: !!p?.muted, notesOnly: !!p?.notes_only, category: p?.category && cats.has(p.category) ? p.category : null,
-        away: p?.archived ? 'archived' : p?.removed_at && (c.last?.at ?? 0) <= p.removed_at ? 'removed' : null, bot: mate ? { id: mate.id, role: mate.role, paused: paused(mate.id) } : null } satisfies Topic;
+      return { id: l.topicId, kind: thread ? 'topic' : group ? 'group' : mate ? 'bot' : l.topicId === 'dm' ? 'dm' : l.topicId === paId ? 'pa' : 'app', threadId: thread, name: p?.name || base.name, color: p?.color || base.color, sessionId: l.sessionId || null, lockedTo: thread ? TOPIC_BOTS[thread] ?? null : null, model: l.model, turn: t.state, turnStartedAt: t.startedAt, plan: t.state === 'idle' ? null : t.plan, unread: Math.max(c.unread, p?.marked ? 1 : 0), openCards: open.filter((x) => x.topicId === l.topicId).length, last: c.last, file: latestFile(l.topicId), pinned: !!p?.pinned, muted: !!p?.muted, notesOnly: !!p?.notes_only, category: p?.category && cats.has(p.category) ? p.category : null,
+        away: p?.archived ? 'archived' : p?.removed_at && (c.last?.at ?? 0) <= p.removed_at ? 'removed' : null, bot: mate ? { id: mate.id, role: mate.role, paused: paused(mate.id) } : null, group: group ? { members: group.members } : null } satisfies Topic;
     }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.last?.at ?? 0) - (a.last?.at ?? 0));
   }
   function rebuild() {
     try { syncLanes(); } catch (e) { console.error('[chat] routes', (e as Error).message); return; }
-    cached = describe([...lanes.values()]);
+    cached = describe([...lanes.values(), ...groups.ids().map((topicId) => ({ topicId, sessionId: '', model: null }))]);
     bus.emit({ type: 'topics', topics: cached });
   }
 
@@ -284,6 +291,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     const pick = (a: string) => choices[Number(a.slice(1))];
     const answer = actionId === 'reply' ? input.text?.trim() : actionId === 'vote' ? (input.optionIds ?? []).map(pick).filter(Boolean).join(', ') : actionId === 'again' ? 'again' : pick(actionId);
     if (!answer) throw new Error('Type or pick an answer first');
+    if (priv.group) return groups.approve(priv.group, answer);
     const lane = card.topicId ? lanes.get(card.topicId) : null;
     if (!lane) throw new Error('That topic is gone');
     if (actionId !== 'again') {
@@ -382,6 +390,8 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
       return (fid && ctx.files.media(fid)) || { fileId: '', kind: 'document', name: path.basename(p), mime: 'application/octet-stream', size: null, missing: true };
     });
   }
+  /** Files a bot left in a group. They are its own words that name them, the same as in its own chat. */
+  function shelve(paths: string[], at: number, id: string, topicId: string): MediaItem[] { return paths.map((p) => { const abs = p.startsWith('~/') ? path.join(process.env.HOME!, p.slice(2)) : p; const fid = ctx.files.capture(abs, { topicId, messageId: id, origin: 'assistant', at }); if (fid) setTopic.run(topicId, fid); return (fid && ctx.files.media(fid)) || { fileId: '', kind: 'document' as const, name: path.basename(p), mime: 'application/octet-stream', size: null, missing: true }; }); }
   function captureMedia(id: string) { const l = lanes.get(id); if (l?.sessionId && (!l.bot || db4(l))) for (const r of page([l.sessionId], Number.MAX_SAFE_INTEGER, 6, db4(l))) if (r.clean.paths.length) media(r.clean.paths, r, id, l.bot); }
   /** Only its first words go to the phone, enough to know it and find it. */
   const said = (re: Re | null): { re?: Re } => (re ? { re: { ...re, text: re.text.slice(0, 400) } } : {});
@@ -393,9 +403,9 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const answers = watchAnswers(ctx, (id) => { const l = lanes.get(id); return l ? { ids: theirs(l), db: db4(l) } : { ids: [] }; });
   const toEvent = (r: any): HookEvent => ({ id: r.id, source: r.source, type: r.type, title: r.title, body: r.body, url: r.url, severity: r.severity, topicId: r.topic_id, at: r.at, test: !!r.test });
   function timeline(topicId: string, before: number, limit: number, session?: string): TimelinePage {
-    const lane = lanes.get(topicId);
-    if (!lane) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
-    const d = db4(lane); let ids = theirs(lane); let from = 0;
+    const g = groups.has(topicId); const lane = lanes.get(topicId);
+    if (!lane && !g) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
+    const d = lane && db4(lane); let ids = lane ? theirs(lane) : []; let from = 0;
     if (session) {
       const i = ids.indexOf(session); const s = i < 0 ? null : sessionInfo(session, d);
       if (!s) throw new HttpError(404, 'That chat is not in this topic', 'no_session');
@@ -403,24 +413,26 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
       const next = i > 0 ? sessionInfo(ids[i - 1], d) : null; if (next) before = Math.min(before, Math.max(next.startedAt, s.lastAt + 1));
       from = i === ids.length - 1 ? 0 : s.startedAt; ids = [session];
     }
-    const rows = page(ids, before, limit, d);
+    const rows = g ? [] : page(ids, before, limit, d); const talk = g ? groups.page(topicId, before, limit) : []; const read = g ? talk : rows;
     // The page reaches back as far as every list is complete; anything older belongs to the next one.
     const edge = (table: 'cards' | 'events', col: string) => { const t = db.prepare(`SELECT ${col} a FROM ${table} WHERE topic_id=? AND ${col}<? AND ${col}>=? ORDER BY ${col} DESC LIMIT ?`).all(topicId, before, from, limit + 1) as { a: number }[]; return t.length > limit ? t[limit - 1].a : 0; };
-    const floor = Math.max(rows.length >= limit ? rows[rows.length - 1].at : 0, edge('cards', 'created_at'), edge('events', 'at')); const since = Math.max(floor, from);
-    const items: TimelineItem[] = rows.filter((r) => r.at >= floor).reverse().map((r) => ({ type: 'message', at: r.at, message: toMessage(r, topicId, lane.bot) }));
+    const floor = Math.max(read.length >= limit ? read[read.length - 1].at : 0, edge('cards', 'created_at'), edge('events', 'at')); const since = Math.max(floor, from);
+    const items: TimelineItem[] = rows.filter((r) => r.at >= floor).reverse().map((r) => ({ type: 'message', at: r.at, message: toMessage(r, topicId, lane?.bot) }));
+    for (const l of talk) if (l.at >= floor) items.push({ type: 'message', at: l.at, message: groups.message(topicId, l, (paths, at, id) => shelve(paths, at, id, topicId)) });
     for (const c of db.prepare('SELECT json FROM cards WHERE topic_id=? AND created_at<? AND created_at>=?').all(topicId, before, since) as { json: string }[]) { const card = JSON.parse(c.json) as Card; items.push({ type: 'card', at: card.createdAt, card }); }
     for (const e of db.prepare('SELECT * FROM events WHERE topic_id=? AND at<? AND at>=?').all(topicId, before, since)) { const event = toEvent(e); items.push({ type: 'event', at: event.at, event }); }
     const mine = (f: string) => (JSON.parse(f) as string[]).map((x) => ctx.files.media(x)).filter(Boolean) as MediaItem[];
     for (const n of db.prepare('SELECT * FROM notes WHERE topic_id=? AND at<? AND at>=?').all(topicId, before, since) as any[]) items.push({ type: 'message', at: n.at, message: { id: `n:${n.id}`, topicId, role: 'you', text: n.text, ...kept(n.re), at: n.at, media: mine(n.files), via: 'app' } });
     // Sent from here and not in Hermes' history yet. Only the newest page can tell; one that failed stays until they deal with it.
     const now = Date.now(); const left = rows.filter((r) => r.role === 'user').reverse();
-    for (const s of db.prepare("SELECT * FROM sent WHERE topic_id=? AND at<? AND at>=? AND state<>'scheduled' AND (state='failed' OR at>=?) ORDER BY at DESC").all(topicId, before, since, before > now ? now - LINGER : now + LINGER) as any[]) {
+    for (const s of db.prepare("SELECT * FROM sent WHERE topic_id=? AND at<? AND at>=? AND state<>'scheduled' AND (state IN ('failed','held') OR at>=?) ORDER BY at DESC").all(topicId, before, since, before > now ? now - LINGER : now + LINGER) as any[]) {
+      if (g && s.state === 'sent') continue; // Hermes has it under a name made from its id, so it is known for sure
       const words = norm(typed(s.text)).slice(0, 400); const i = left.findIndex((r) => r.at >= s.at - 5000 && r.at - s.at < LINGER && (words ? norm(r.clean.text).startsWith(words) : /^(Have a look at this\.|$)/.test(norm(r.clean.text))));
       if (i >= 0) { left.splice(i, 1); continue; }
       items.push({ type: 'message', at: s.at, message: { id: `s:${s.client_id}`, clientId: s.client_id, topicId, role: 'you', text: typed(s.text), ...kept(s.re), at: s.at, media: mine(s.files), via: s.via, delivery: s.state } });
     }
     items.sort((a, b) => a.at - b.at);
-    return { items, before: rows.length >= limit || floor > from ? floor || null : null };
+    return { items, before: read.length >= limit || floor > from ? floor || null : null };
   }
   const LINGER = 6 * 3600_000;
   const norm = (s: string) => s.replace(/@file:\S+/g, '').replace(/\s+/g, ' ').trim();
@@ -429,7 +441,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const inFlight = new Set<string>();
   async function deliver(clientId: string) { inFlight.add(clientId); try { await submit(clientId); } finally { inFlight.delete(clientId); } }
   /** Left half-sent by a restart. Hermes drops a submission id it has already seen, so sending again is safe. */
-  function redeliver(bot?: string) { const mine = bot ? ' AND topic_id=?' : ''; const who = bot ? [`bot:${bot}`] : []; db.prepare("UPDATE sent SET state='failed', error='Not confirmed' WHERE state='sending' AND at<=?").run(Date.now() - 12 * 3600_000); for (const r of db.prepare(`SELECT client_id FROM sent WHERE state='sending' AND at>?${mine}`).all(Date.now() - 12 * 3600_000, ...who) as { client_id: string }[]) if (!inFlight.has(r.client_id)) deliver(r.client_id).catch((e) => { console.error('[chat] resend', e.message); unsent(r.client_id); }); }
+  function redeliver(bot?: string) { const mine = bot ? ' AND topic_id=?' : ''; const who = bot ? [`bot:${bot}`] : []; db.prepare("UPDATE sent SET state='failed', error='Not confirmed' WHERE state='sending' AND topic_id NOT LIKE 'group:%' AND at<=?").run(Date.now() - 12 * 3600_000); for (const r of db.prepare(`SELECT client_id FROM sent WHERE state='sending' AND at>? AND topic_id NOT LIKE 'group:%'${mine}`).all(Date.now() - 12 * 3600_000, ...who) as { client_id: string }[]) if (!inFlight.has(r.client_id)) deliver(r.client_id).catch((e) => { console.error('[chat] resend', e.message); unsent(r.client_id); }); }
   /** They were not looking when this one failed, so say it once. */
   function unsent(clientId: string) {
     const s = db.prepare("SELECT topic_id, text FROM sent WHERE client_id=? AND state='failed'").get(clientId) as { topic_id: string; text: string } | undefined;
@@ -443,9 +455,10 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const pointing = (re: Re) => pointer(re, (re.files ?? []).flatMap((f) => { const m = ctx.files.media(f); const at = m && ctx.files.handOver(f); return at ? [{ name: m.name.replace(/\s+/g, ' '), at }] : []; }));
   async function submit(clientId: string) {
     const s = db.prepare('SELECT * FROM sent WHERE client_id=?').get(clientId) as any;
+    const fail = (e: Error) => { db.prepare("UPDATE sent SET state='failed', error=? WHERE client_id=?").run(e.message, clientId); bus.emit({ type: 'refresh', topicId: s.topic_id }); };
+    if (isGroup(s.topic_id)) return groups.submit(s).catch((e) => { fail(e); throw e; });
     const lane = lanes.get(s.topic_id);
     if (!lane) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
-    const fail = (e: Error) => { db.prepare("UPDATE sent SET state='failed', error=? WHERE client_id=?").run(e.message, clientId); bus.emit({ type: 'refresh', topicId: s.topic_id }); };
     try {
       await ready(lane); if (!lane.subscribed) await subscribe(lane); const line = lineTo(lane)!;
       const attachments: { path: string; mime: string }[] = []; let text = s.text as string;
@@ -469,7 +482,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
 
   /** One line to Hermes, the main one or a bot's: what is said on it, and what to do when it comes back. */
   function wire(line: GatewayLink, bot?: string) {
-    line.on('up', () => { for (const l of lanes.values()) if ((l.bot ?? undefined) === bot) Object.assign(l, { subscribed: false, tries: 0, retryAt: 0 }); if (!bot) void roll().then(hangUp); void subscribeAll().then(() => redeliver(bot)); answers.soon(5000); });
+    line.on('up', () => { for (const l of lanes.values()) if ((l.bot ?? undefined) === bot) Object.assign(l, { subscribed: false, tries: 0, retryAt: 0 }); if (!bot) { groups.connect(); void roll().then(hangUp); } void subscribeAll().then(() => redeliver(bot)); answers.soon(5000); });
     line.on('event', (e: GwEvent) => onEvent(e, bot)); line.on('request', (q) => refuse(line, q));
   }
   const api: TopicsApi & { start(): void } = {
@@ -498,16 +511,17 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
       if (away) { bySid.delete(sid); lanes.delete(id); live.delete(id); } else { syncLanes(); checkRoutes(); }
       rebuild(); return true;
     },
+    talk: (id, limit) => (groups.has(id) ? groups.page(id, Number.MAX_SAFE_INTEGER, limit).reverse().map((l) => groups.message(id, l, () => [])).filter((m) => m.role !== 'system').map((m) => ({ id: m.id, who: m.role === 'you' ? null : m.by?.name ?? 'A bot', text: m.text, at: m.at })) : null),
     async send(topicId, input) {
-      const lane = lanes.get(topicId);
-      if (!lane) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
+      if (!lanes.has(topicId) && !groups.has(topicId)) throw new HttpError(404, 'That topic is not in Hermes', 'no_topic');
+      const how = () => (isGroup(topicId) && (db.prepare('SELECT state FROM sent WHERE client_id=?').get(input.clientId) as { state: string } | undefined)?.state === 'held' ? 'held' as const : 'queued' as const);
       const now = Date.now(); const files = JSON.stringify(input.fileIds ?? []); const re = input.re ? JSON.stringify(input.re) : null;
       if (db.prepare('SELECT 1 FROM sent WHERE client_id=?').get(input.clientId)) {
         const prior = db.prepare('SELECT state FROM sent WHERE client_id=?').get(input.clientId) as { state: string };
-        if (prior.state !== 'failed' && !(prior.state === 'sending' && !inFlight.has(input.clientId))) return { clientId: input.clientId, state: 'queued' };
+        if (prior.state !== 'failed' && !(prior.state === 'sending' && !inFlight.has(input.clientId))) return { clientId: input.clientId, state: how() };
         db.prepare("UPDATE sent SET state='sending', at=? WHERE client_id=?").run(now, input.clientId);
         await deliver(input.clientId);
-        return { clientId: input.clientId, state: 'queued' };
+        return { clientId: input.clientId, state: how() };
       }
       if (!input.asked && (db.prepare('SELECT notes_only n FROM topic_prefs WHERE topic_id=?').get(topicId) as any)?.n) {
         db.prepare('INSERT INTO notes(id,topic_id,text,files,at,re) VALUES(?,?,?,?,?,?)').run(input.clientId, topicId, input.text, files, now, re);
@@ -518,19 +532,19 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
       db.prepare('INSERT INTO sent(client_id,topic_id,text,files,via,at,state,send_at,voice,re) VALUES(?,?,?,?,?,?,?,?,?,?)').run(input.clientId, topicId, input.text, files, input.via ?? 'app', later ?? now, later ? 'scheduled' : 'sending', later, input.voiceContext ?? null, re);
       if (later) return { clientId: input.clientId, state: 'scheduled' };
       await deliver(input.clientId);
-      return { clientId: input.clientId, state: 'queued' };
+      return { clientId: input.clientId, state: how() };
     },
     start() {
       rebuild();
       gw.on('state', (link) => bus.emit({ type: 'link', link }));
-      wire(gw); setInterval(() => void roll(), 60_000).unref();
+      wire(gw); groups.start(); setInterval(() => void roll(), 60_000).unref();
       bus.on((e) => { const id = e.type === 'card' ? e.card.topicId : e.type === 'event' ? e.event.topicId : null; if (id) touch(id); });
       setInterval(() => answers.soon(), 60_000).unref(); answers.soon();
       setInterval(() => {
         for (const c of asked()) if (c.liveUntil && c.liveUntil < Date.now() - 3000) late(c.id);
         void lookAgain();
         // Due while Hermes is away: it keeps its place and goes out once the line is back.
-        if (gw.state === 'live') for (const r of db.prepare("SELECT client_id FROM sent WHERE state='scheduled' AND send_at<=?").all(Date.now()) as { client_id: string }[]) { db.prepare("UPDATE sent SET state='sending', at=? WHERE client_id=?").run(Date.now(), r.client_id); deliver(r.client_id).catch((e) => { console.error('[chat] scheduled send', e.message); unsent(r.client_id); }); }
+        if (gw.state === 'live') for (const r of db.prepare("SELECT client_id,topic_id FROM sent WHERE state='scheduled' AND send_at<=?").all(Date.now()) as { client_id: string; topic_id: string }[]) { if (isGroup(r.topic_id) && groups.away()) continue; db.prepare("UPDATE sent SET state='sending', at=? WHERE client_id=?").run(Date.now(), r.client_id); deliver(r.client_id).catch((e) => { console.error('[chat] scheduled send', e.message); unsent(r.client_id); }); }
         checkRoutes();
       }, 5000).unref();
     },
@@ -565,6 +579,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     const id = tid(c); const b = await body(c);
     db.prepare('INSERT OR IGNORE INTO topic_prefs(topic_id) VALUES(?)').run(id);
     for (const [k, col] of [['pinned', 'pinned'], ['muted', 'muted'], ['notesOnly', 'notes_only']] as const) if (typeof b[k] === 'boolean') db.prepare(`UPDATE topic_prefs SET ${col}=? WHERE topic_id=?`).run(b[k] ? 1 : 0, id);
+    if (groups.has(id) && typeof b.name === 'string') { await groups.rename(id, b.name); delete b.name; }
     for (const k of ['name', 'color'] as const) if (typeof b[k] === 'string') db.prepare(`UPDATE topic_prefs SET ${k}=? WHERE topic_id=?`).run(b[k].slice(0, 60) || null, id);
     if (typeof b.archived === 'boolean') api.putAway(id, b.archived);
     if (b.archived !== undefined && !id.startsWith('app:')) {
@@ -577,7 +592,8 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   });
   /** A chat of this app goes for good, and Hermes forgets it. One that is Telegram's is not ours to delete: it leaves the list, and comes back with the next message. */
   app.delete('/api/topics/:id', async (c) => {
-    const id = tid(c); const at = lanes.get(id); const shelved = id.startsWith('app:') && !at && !!db.prepare('SELECT 1 FROM app_topics WHERE session_id=?').get(id.slice(4)); if (!at && !shelved) throw new HttpError(404, 'That chat is not here any more', 'no_topic');
+    const id = tid(c); if (groups.has(id)) { await groups.remove(id); ctx.audit(c.var.device.id, 'topic.delete', id); rebuild(); bus.emit({ type: 'refresh', topicId: id }); return c.json({ ok: true }); }
+    const at = lanes.get(id); const shelved = id.startsWith('app:') && !at && !!db.prepare('SELECT 1 FROM app_topics WHERE session_id=?').get(id.slice(4)); if (!at && !shelved) throw new HttpError(404, 'That chat is not here any more', 'no_topic');
     if (always(id)) throw new HttpError(400, 'This one always stays on the list', 'stays');
     if (id.startsWith('t:')) { db.prepare('INSERT INTO topic_prefs(topic_id,removed_at) VALUES(?1,?2) ON CONFLICT(topic_id) DO UPDATE SET removed_at=?2, archived=0, marked=0').run(id, Date.now()); lastCache.delete(id); rebuild(); return c.json({ ok: true }); }
     const lane = at ?? newLane(id, id.slice(4), null);
@@ -598,6 +614,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   app.post('/api/topics/:id/read', (c) => { db.prepare('INSERT INTO topic_prefs(topic_id,read_at) VALUES(?,?) ON CONFLICT(topic_id) DO UPDATE SET read_at=excluded.read_at, marked=0').run(tid(c), Date.now()); touch(tid(c)); return c.json({ ok: true }); });
   app.get('/api/topics/:id/timeline', (c) => c.json(timeline(tid(c), Number(c.req.query('before')) || Date.now() + 60_000, size(c), c.req.query('session') || undefined)));
   app.get('/api/topics/:id/sessions', (c) => {
+    if (groups.has(tid(c))) return c.json([]);
     const lane = laneOf(c);
     return c.json(theirs(lane).map((sid) => sessionInfo(sid, db4(lane))).filter((s) => !!s).map((s) => ({ id: s.id, title: s.title, startedAt: s.startedAt, lastAt: s.lastAt, count: s.count, current: s.id === lane.sessionId }) satisfies TopicSession));
   });
@@ -615,9 +632,10 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     if (!/^[\w-]{8,64}$/.test(String(b.clientId))) throw new HttpError(400, 'Missing message id', 'bad_id');
     return c.json(await api.send(tid(c), { text, clientId: b.clientId, fileIds: (b.fileIds ?? []).map(String).slice(0, 10), via: b.via === 'voice' ? 'voice' : 'app', sendAt: Number(b.sendAt) || null, re: toRe(b.re) }));
   });
-  app.delete('/api/scheduled/:id', (c) => { const r = db.prepare("DELETE FROM sent WHERE client_id=? AND state IN ('scheduled','failed')").run(c.req.param('id')); return c.json({ ok: r.changes > 0 }); });
+  app.delete('/api/scheduled/:id', (c) => { const r = db.prepare("DELETE FROM sent WHERE client_id=? AND state IN ('scheduled','failed','held')").run(c.req.param('id')); return c.json({ ok: r.changes > 0 }); });
   app.get('/api/topics/:id/scheduled', (c) => c.json(db.prepare("SELECT client_id id, text, send_at sendAt FROM sent WHERE topic_id=? AND state='scheduled' ORDER BY send_at").all(tid(c))));
   app.post('/api/topics/:id/stop', async (c) => {
+    const id = tid(c); if (groups.has(id)) { const t = turnOf(id); t.stopped = true; ctx.audit(c.var.device.id, 'stop', id); await groups.stop(id).catch((e) => { t.stopped = false; throw e; }); return c.json({ ok: true }); }
     const lane = laneOf(c);
     const t = turnOf(lane.topicId); t.stopped = true;
     ctx.audit(c.var.device.id, 'stop', lane.topicId);
@@ -665,6 +683,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     const hit = (r: ReturnType<typeof search>[number], topicId: string | null, bot: string | null) => ({ sessionId: r.sessionId, topicId, topicName: (topicId && api.get(topicId)?.name) || apps.get(r.sessionId)?.name || null, messageId: `m:${rowId(r, bot)}`, at: r.at, role: r.role === 'user' ? 'you' : 'assistant', snippet: r.snippet }) satisfies SearchHit;
     const out: SearchHit[] = search(q, [...apps.keys()]).map((r) => hit(r, topicFor(r.sessionId, r.sessionKey), null));
     for (const l of lanes.values()) { const d = db4(l); if (l.bot && l.owner && d) try { out.push(...search(q, parts(l.owner, d), 40, d).map((r) => hit(r, l.topicId, l.bot))); } catch (e) { console.error('[chat] search', l.bot, (e as Error).message); } }
+    for (const h of groups.find(q.match(/[\p{L}\p{N}]+/gu) ?? [], 40)) out.push({ sessionId: '', topicId: h.topicId, topicName: whose(h.topicId), messageId: h.id, at: h.at, role: h.mine ? 'you' : 'assistant', snippet: h.snippet });
     return c.json(out.sort((a, b) => b.at - a.at).slice(0, 40));
   });
   app.get('/api/slash', async (c) => c.json(await gw.rpc('commands.catalog', {})));

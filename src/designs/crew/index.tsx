@@ -10,7 +10,7 @@ import { go, link, useCardParam, usePath } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, took, when } from '../../lib/time.ts';
 import { asks, FirstChat, front, HomeKeys, isHere, NewChat, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
-import { inCat, listed, useCats } from '../../lib/chats.ts';
+import { doing, inCat, listed, useCats } from '../../lib/chats.ts';
 import { CatFoot, Cats, MoreKey } from '../../ui/ChatMenu.tsx';
 import { LimitsKey } from '../../ui/Limits.tsx';
 import { UpdateBar } from '../../ui/UpdateBar.tsx';
@@ -19,7 +19,7 @@ import { EventRow } from '../../screens/Events.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
 import { useToday } from '../../screens/Today.tsx';
 import { CardView } from '../../ui/CardView.tsx';
-import { symbol } from '../../ui/Mark.tsx';
+import { Crowd, symbol } from '../../ui/Mark.tsx';
 import { Bar, Empty, Screen, Skeleton, Trouble, useLoad, useNow } from '../../ui/kit.tsx';
 import type { Design } from '../index.tsx';
 import { isOn, many, useNews, type Frame } from '../nav.ts';
@@ -29,16 +29,17 @@ const MAIN = 'default'; const E = encodeURIComponent;
 const useBots = () => useLoad(() => api<Bot[]>('/api/bots'), [useApp((s) => s.botTick), useApp((s) => s.synced)], 'bots');
 /** Who answers in a topic: the bot it is locked to, or Hermes. */
 const whoIn = (t?: Topic) => t?.bot?.id ?? t?.lockedTo ?? MAIN;
+const chatOf = (id: string) => (id === MAIN ? 'dm' : `bot:${id}`);
 /** A bot is doing whatever its topics say it is doing. */
 function useMood(id: string, state = 'on'): { mood: Mood; topic?: Topic; beat: number } {
   const topics = useApp((s) => s.topics); const held = useApp((s) => id === MAIN && !!s.open?.some((c) => c.state === 'open' && asks(c)));
-  const mine = topics?.filter((t) => whoIn(t) === id) ?? []; const topic = mine.find((t) => t.turn === 'waiting') ?? mine.find((t) => t.turn === 'working') ?? mine.find((t) => t.turn === 'queued'); const beat = useApp((s) => (topic ? s.pulses[topic.id] ?? 0 : 0));
+  const among = useApp((s) => s.topics?.filter((t) => t.group && s.turns[t.id]?.group?.who.some((w) => w.id === chatOf(id))).map((t) => t.id).join(' ') ?? ''); const mine = topics?.filter((t) => (t.group ? among.split(' ').includes(t.id) : whoIn(t) === id)) ?? []; const topic = mine.find((t) => t.turn === 'waiting') ?? mine.find((t) => t.turn === 'working') ?? mine.find((t) => t.turn === 'queued'); const beat = useApp((s) => (topic ? s.pulses[topic.id] ?? 0 : 0));
   return { mood: held || topic?.turn === 'waiting' ? 'waiting' : topic ? 'working' : state === 'on' ? 'idle' : 'off', topic, beat };
 }
 const WORD: Record<Mood, string> = { idle: 'Ready', working: 'Working', waiting: 'Needs you', off: 'Off' };
 const LiveToy = ({ id, name, state, size, bust }: { id: string; name: string; state?: string; size: number; bust?: boolean }) => { const m = useMood(id, state); return <Toy id={id} name={name} mood={m.mood} beat={m.beat} size={size} bust={bust} />; };
 /** The toy of whoever answers in this topic, in the state that topic is in. */
-function TopicToy({ id, size, bust }: { id: string; size: number; bust?: boolean }) { const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => t?.turn ?? s.turns[id]?.state ?? 'idle'); const beat = useApp((s) => s.pulses[id] ?? 0); const who = whoIn(t); return <Toy id={who} name={who === MAIN ? 'Hermes' : t?.bot ? t.name : who} mood={t?.bot?.paused ? 'off' : turn === 'waiting' ? 'waiting' : turn === 'idle' ? 'idle' : 'working'} beat={beat} size={size} bust={bust} />; }
+function TopicToy({ id, size, bust }: { id: string; size: number; bust?: boolean }) { const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => t?.turn ?? s.turns[id]?.state ?? 'idle'); const beat = useApp((s) => s.pulses[id] ?? 0); const who = whoIn(t); if (t?.group) return <Crowd id={id} size={size} />; return <Toy id={who} name={who === MAIN ? 'Hermes' : t?.bot ? t.name : who} mood={t?.bot?.paused ? 'off' : turn === 'waiting' ? 'waiting' : turn === 'idle' ? 'idle' : 'working'} beat={beat} size={size} bust={bust} />; }
 
 /** Hermes at the front of the shelf, saying the one thing that matters most right now. */
 function Stage({ size }: { size: number }) {
@@ -62,8 +63,8 @@ function TellHermes() {
 
 /** One topic as a tile. Its colour is its state: green is working, yellow is waiting on them. */
 function Room({ t }: { t: Topic }) {
-  const says = useSays(t); const I = symbol(t.name); const who = t.lockedTo;
-  return <div className="held" data-chat={t.id}><a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(rowTo(t))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a><MoreKey t={t} /></div>;
+  const says = useSays(t); const I = t.group ? Users : symbol(t.name); const who = t.lockedTo;
+  return <div className="held" data-chat={t.id}><a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(rowTo(t))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who || t.group) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a><MoreKey t={t} /></div>;
 }
 function Floor() {
   // The bots stand on the shelf already. In a category they stand among its rooms.
@@ -82,11 +83,11 @@ function CrewFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Fra
       list={<section className="screen chome"><header className="bar" data-root=""><h1>Hermes</h1><LimitsKey /><HomeKeys call={false} /></header><div className="scroll"><Stage size={118} /><Shelf /><div className="sheetlet"><TellHermes /><Floor /></div></div><UpdateBar /></section>} />}</main>
     {!wide && <nav className="cdock" aria-label="Main">{NAV.slice(0, 2).map((x) => tab(...x))}<button className="ring" aria-label="Call Hermes" onClick={() => go('/call/dm')}><Phone size={26} /></button>{NAV.slice(2).map((x) => tab(...x))}</nav>}</div>;
 }
-const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const { cats, now } = useCats(); const topics = inCat(listed(useApp((s) => s.topics)) ?? [], now).filter((t) => now || t.kind !== 'bot'); return <nav className="roomlist" aria-label="Topics">{cats.length > 0 && <Cats />}{topics.map((t) => { const I = symbol(t.name, t.kind === 'bot'); return <a key={t.id} data-chat={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
+const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const { cats, now } = useCats(); const topics = inCat(listed(useApp((s) => s.topics)) ?? [], now).filter((t) => now || t.kind !== 'bot'); return <nav className="roomlist" aria-label="Topics">{cats.length > 0 && <Cats />}{topics.map((t) => { const I = t.group ? Users : symbol(t.name, t.kind === 'bot'); return <a key={t.id} data-chat={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
 /** On a wide screen the bot stands beside its chat, with what it does here on a schedule. */
 function Bench({ id }: { id: string }) {
-  const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => s.turns[id]?.state ?? 'idle'); const since = useApp((s) => s.turns[id]?.startedAt); const step = useApp((s) => s.turns[id]?.steps.at(-1)?.label); const now = useNow(1000, turn !== 'idle'); const { data: bots } = useBots(); const { data: crons } = useLoad(() => api<Cron[]>('/api/crons'), [useApp((s) => s.cronTick)], 'crons'); const who = whoIn(t); const b = bots?.find((x) => (who === MAIN ? x.isMain : x.id === who)); const jobs = crons?.filter((c) => c.enabled && c.topicId === id).sort((a, z) => (a.nextAt ?? 9e15) - (z.nextAt ?? 9e15)).slice(0, 6) ?? [];
-  return <aside className="bench"><div className="stand"><TopicToy id={id} size={150} /></div><div className="tale"><h2>{b?.name ?? 'Hermes'}</h2><p>{turn === 'waiting' ? 'Has its hand up for you' : turn === 'idle' ? 'Ready' : `${step ?? 'Thinking'}${since ? `, ${took(now - since)}` : ''}`}</p>{b && <a className="btn" data-s="sm" {...link(`/bots/${E(b.id)}`)}>About {b.name}</a>}</div>{jobs.length > 0 && <section><h3>Jobs in this room</h3>{jobs.map((c) => <a key={c.id} className="row" {...link(`/crons/${E(c.id)}`)}><b className="mid"><span className="wrap2">{c.name}</span></b><time className="sm muted">{c.nextAt ? (when(c.nextAt) === clock(c.nextAt) ? clock(c.nextAt) : `${when(c.nextAt)}, ${clock(c.nextAt)}`) : ''}</time></a>)}</section>}</aside>;
+  const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => s.turns[id]?.state ?? 'idle'); const since = useApp((s) => s.turns[id]?.startedAt); const step = useApp((s) => doing(s.turns[id]?.group) ?? s.turns[id]?.steps.at(-1)?.label); const now = useNow(1000, turn !== 'idle'); const { data: bots } = useBots(); const { data: crons } = useLoad(() => api<Cron[]>('/api/crons'), [useApp((s) => s.cronTick)], 'crons'); const who = whoIn(t); const b = t?.group ? undefined : bots?.find((x) => (who === MAIN ? x.isMain : x.id === who)); const jobs = crons?.filter((c) => c.enabled && c.topicId === id).sort((a, z) => (a.nextAt ?? 9e15) - (z.nextAt ?? 9e15)).slice(0, 6) ?? [];
+  return <aside className="bench"><div className="stand"><TopicToy id={id} size={150} /></div><div className="tale"><h2>{b?.name ?? t?.name ?? 'Hermes'}</h2><p>{turn === 'waiting' ? t?.group ? 'Waiting for you' : 'Has its hand up for you' : turn === 'idle' ? 'Ready' : `${step ?? 'Thinking'}${since ? `, ${took(now - since)}` : ''}`}</p>{b && <a className="btn" data-s="sm" {...link(`/bots/${E(b.id)}`)}>About {b.name}</a>}</div>{jobs.length > 0 && <section><h3>Jobs in this room</h3>{jobs.map((c) => <a key={c.id} className="row" {...link(`/crons/${E(c.id)}`)}><b className="mid"><span className="wrap2">{c.name}</span></b><time className="sm muted">{c.nextAt ? (when(c.nextAt) === clock(c.nextAt) ? clock(c.nextAt) : `${when(c.nextAt)}, ${clock(c.nextAt)}`) : ''}</time></a>)}</section>}</aside>;
 }
 
 /** A line of raised hands: the first one is answered here, the rest queue behind it. */
@@ -126,8 +127,9 @@ function Talk({ level, small, beat = 0, state }: { level?: () => number; small?:
 }
 register('crew', ['#17613f', '#0b2a1b'], {
   Mark: ({ id, name, small }) => { const bot = id.startsWith('bot:') ? id.slice(4) : id === 'dm' ? MAIN : ''; const I = symbol(name); return <span className={small ? 'mark s' : 'mark'} aria-hidden="true">{bot ? <Toy id={bot} name={name} size={small ? 32 : 44} bust /> : <I size={small ? 22 : 26} strokeWidth={1.8} />}</span>; },
+  Tiny: ({ id, name, size, busy }) => <Toy id={id === 'dm' ? MAIN : id.slice(4)} name={name} mood={busy ? 'working' : 'idle'} size={size} bust />,
   Lead: ({ id }) => <span className="lead"><TopicToy id={id} size={46} bust /></span>,
-  Face: ({ id }) => { const who = whoIn(useApp((s) => s.topics?.find((t) => t.id === id))); return <span className="face" aria-hidden="true"><Toy id={who} name={who} size={42} bust /></span>; },
+  Face: ({ id, name }) => { const who = whoIn(useApp((s) => s.topics?.find((t) => t.id === id))); const by = name ? (id === 'dm' ? MAIN : id.slice(4)) : who; return <span className="face" aria-hidden={!name}><Toy id={by} name={name ?? by} size={42} bust />{name && <b>{name}</b>}</span>; },
   Working: ({ id }) => <TopicToy id={id} size={76} />,
   Portrait: ({ id, name, state }) => <div className="portrait"><LiveToy id={id} name={name} state={state} size={150} /></div>,
   Talk, Door: () => <div className="ctalk" data-door="" aria-hidden="true"><Toy id={MAIN} name="Hermes" size={150} /></div>,

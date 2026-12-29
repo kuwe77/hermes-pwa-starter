@@ -241,16 +241,17 @@ export function register(app: Hono<Env>, ctx: Ctx) {
   const writing = new Map<string, Promise<{ markdown: string; at: number }>>();
   app.get('/api/topics/:id/brief', async (c) => {
     const topic = topicOf(decodeURIComponent(c.req.param('id')));
-    const rows = topic.sessionId ? page([topic.sessionId], Number.MAX_SAFE_INTEGER, 40, ctx.topics.line(topic.id)?.db) : [];
-    if (!rows.length || !topic.sessionId) return c.json({ markdown: 'Nothing here yet.', at: Date.now() });
-    const last = rows[0].at; const sessionId = topic.sessionId;
+    const group = ctx.topics.talk(topic.id, 40)?.toReversed(); const rows = topic.sessionId ? page([topic.sessionId], Number.MAX_SAFE_INTEGER, 40, ctx.topics.line(topic.id)?.db) : [];
+    if (!rows.length && !group?.length) return c.json({ markdown: 'Nothing here yet.', at: Date.now() });
+    const last = (group ?? rows)[0].at; const sessionId = topic.sessionId ?? topic.id;
     const hit = db.prepare('SELECT markdown,at FROM briefs WHERE topic_id=? AND session_id=? AND last_at=?').get(topic.id, sessionId, last);
     if (hit) return c.json(hit);
     const key = `${topic.id}|${last}`;
     let job = writing.get(key);
     if (!job) {
-      const who = topic.kind === 'bot' ? topic.name : ASSISTANT; const lines = rows.toReversed().map((r) => `${r.role === 'user' ? 'User' : who}: ${r.clean.text.length > 1500 ? r.clean.text.slice(0, 1500) + ' [cut]' : r.clean.text || '(sent a file)'}`).join('\n\n');
-      job = write(ctx, `Catch the user up on this chat with their assistant ${who}. Talk to them as "you". ${LANGUAGE} At most 120 words of Markdown: one line on where things stand, then up to four bullets for what was done, what was decided and what is still waiting on you. Leave out a bullet that has nothing to say.`, lines.slice(-24_000))
+      const who = topic.kind === 'bot' ? topic.name : ASSISTANT; const say = (name: string, t: string) => `${name}: ${t.length > 1500 ? t.slice(0, 1500) + ' [cut]' : t || '(sent a file)'}`;
+      const lines = (group ? group.toReversed().map((r) => say(r.who ?? 'User', r.text)) : rows.toReversed().map((r) => say(r.role === 'user' ? 'User' : who, r.clean.text))).join('\n\n');
+      job = write(ctx, `Catch the user up on this ${group ? 'group chat with several of their bots' : `chat with their assistant ${who}`}. Talk to them as "you". ${LANGUAGE} At most 120 words of Markdown: one line on where things stand, then up to four bullets for what was done, what was decided and what is still waiting on you. Leave out a bullet that has nothing to say.`, lines.slice(-24_000))
         .then((markdown) => { const at = Date.now(); db.prepare('INSERT INTO briefs VALUES(?,?,?,?,?) ON CONFLICT(topic_id) DO UPDATE SET session_id=excluded.session_id,last_at=excluded.last_at,markdown=excluded.markdown,at=excluded.at').run(topic.id, sessionId, last, markdown, at); return { markdown, at }; })
         .finally(() => writing.delete(key));
       writing.set(key, job);
