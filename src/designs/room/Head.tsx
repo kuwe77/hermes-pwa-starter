@@ -15,12 +15,13 @@ const FITS: [RegExp, Look][] = [[/idea/, 'idea'], [/invoice|resit|receipt|bill/,
 const sum = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** Gives everyone a head of their own. `known` are the ones already given: those never change, whatever is added, renamed or put away. */
-export function cast(topics: Pick<Topic, 'id' | 'name' | 'kind' | 'lockedTo'>[], bots: string[] = [], known: Record<string, string> = {}): Map<string, Look> {
+export function cast(topics: Pick<Topic, 'id' | 'name' | 'kind' | 'lockedTo'>[], team: string[] = [], known: Record<string, string> = {}): Map<string, Look> {
+  const bots = [...new Set([...team, ...topics.filter((t) => t.kind === 'bot').map((t) => t.id.slice(4))])];
   const out = new Map<string, Look>([['dm', 'hermes']]); const used = new Map<Look, number>(ALL.map((l) => [l, 0])); const take = (id: string, l: Look) => { out.set(id, l); used.set(l, used.get(l)! + 1); };
   for (const [b, l] of Object.entries(BOTS)) take(`bot:${b}`, l); for (const [id, l] of Object.entries(known)) if (l in CLAY && !out.has(id)) take(id, l as Look);
   // What the name asks for, else a spare one, else the one the fewest others have.
   const give = (id: string, want?: Look) => { if (out.has(id)) return; if (want && !used.get(want)) return take(id, want); const least = Math.min(...used.values()); const free = [...SPARE, ...ALL.filter((l) => !SPARE.includes(l))].filter((l) => used.get(l) === least); take(id, free[sum(id) % Math.min(free.length, SPARE.length)]); };
-  const own = topics.filter((t) => t.id !== 'dm' && !t.lockedTo); const fit = (t: (typeof own)[number]) => FITS.find(([r]) => r.test(t.name.toLowerCase()))?.[1]; const old = (a: { id: string }, b: { id: string }) => Number(a.id.slice(2)) - Number(b.id.slice(2)) || (a.id < b.id ? -1 : 1);
+  const own = topics.filter((t) => t.id !== 'dm' && t.kind !== 'bot' && !t.lockedTo); const fit = (t: (typeof own)[number]) => FITS.find(([r]) => r.test(t.name.toLowerCase()))?.[1]; const old = (a: { id: string }, b: { id: string }) => Number(a.id.slice(2)) - Number(b.id.slice(2)) || (a.id < b.id ? -1 : 1);
   for (const t of own.filter((t) => t.kind !== 'app').sort(old)) give(t.id, fit(t)); for (const b of [...bots].sort()) give(`bot:${b}`); for (const t of own.filter((t) => t.kind === 'app').sort(old)) give(t.id, fit(t));
   // A chat that belongs to one bot has that bot's face; only its mark differs.
   for (const t of topics) if (t.lockedTo) out.set(t.id, out.get(`bot:${t.lockedTo}`) ?? 'general');

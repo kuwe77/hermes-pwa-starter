@@ -2,6 +2,12 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.7.0
+
+- Chat with every bot directly. Each bot has its own chat, with no Telegram and nothing to set up.
+- Put chats and bots in categories you name yourself. Press Category at the top of your chats to start.
+- Hold a chat on the phone for its options: pin, category, unread, mute, rename, archive and delete. On a computer, right-click it or press the three dots.
+
 ## 0.6.3
 
 - Voice notes on a computer now use the microphone the computer is set to. You can pick another one while you record, or in Settings.

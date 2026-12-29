@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { Card } from '../../shared/types.ts';
 import { flat } from '../../shared/reply.ts';
 import type { Ctx } from '../ctx.ts';
@@ -49,7 +50,7 @@ export async function weigh(gw: Ctx['gw'], card: Asked, r: Pick<Row, 'clean'>, {
 
 const HOUR = 3_600_000; const WEEK = 7 * 24 * HOUR; const MOST = 20; const REST = 2 * 60_000;
 /** Closes a question Hermes stopped waiting on once it is dealt with in the chat itself. Nothing announces those: to Hermes, the answer is just the next message. */
-export function watchAnswers(ctx: Pick<Ctx, 'db' | 'cards' | 'gw'>, sessionsOf: (topicId: string) => string[]) {
+export function watchAnswers(ctx: Pick<Ctx, 'db' | 'cards' | 'gw'>, sessionsOf: (topicId: string) => { ids: string[]; db?: DatabaseSync }) {
   // Read once and kept, so a restart neither asks again nor gets a second chance to be wrong.
   ctx.db.exec('CREATE TABLE IF NOT EXISTS not_answers(card_id TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(card_id, message))');
   const late = ctx.db.prepare("SELECT json FROM cards WHERE source IN ('question','approval') AND needs_you=1 AND state IN ('late','failed') ORDER BY created_at DESC LIMIT 50");
@@ -60,9 +61,9 @@ export function watchAnswers(ctx: Pick<Ctx, 'db' | 'cards' | 'gw'>, sessionsOf: 
   const tries = new Map<string, number>(); let busy = false; let again = false; let timer: NodeJS.Timeout | null = null; let due = 0;
   const waits = (id: string) => ['late', 'failed'].includes(ctx.cards.get(id)?.state ?? '');
   async function dealt(card: Card): Promise<boolean> {
-    const ids = sessionsOf(card.topicId!); const rows = new Map<string, { r: Row; at: number }>();
+    const { ids, db } = sessionsOf(card.topicId!); const rows = new Map<string, { r: Row; at: number }>();
     // Stored twice when Hermes shortens a chat; the first one still stands where it was said.
-    for (const r of typedSince(ids, card.createdAt, card.createdAt + WEEK)) {
+    for (const r of typedSince(ids, card.createdAt, card.createdAt + WEEK, 300, db)) {
       const key = `${r.at}|${r.clean.text}`; const ours = /^\d+$/.test(String(r.platformId ?? '')) ? undefined : (wrote.get(card.topicId, r.clean.text.trim(), r.at + 2000, r.at - 12 * HOUR) as { at: number } | undefined); const at = ours?.at ?? r.at;
       if (!rows.has(key) && at > card.createdAt) rows.set(key, { r, at });
     }
@@ -73,7 +74,7 @@ export function watchAnswers(ctx: Pick<Ctx, 'db' | 'cards' | 'gw'>, sessionsOf: 
     for (const { key, r, at } of left.slice(0, MOST)) {
       if (ctx.gw.state !== 'live') return false;
       const between = ctx.cards.forTopic(card.topicId!, at, 6).filter((c) => c.id !== card.id && c.createdAt > card.createdAt).map((c) => c.title);
-      try { if (await weigh(ctx.gw, card, r, { ...saidAround(ids, r.id, at, card.createdAt), between })) return true; keep.run(card.id, key); }
+      try { if (await weigh(ctx.gw, card, r, { ...saidAround(ids, r.id, at, card.createdAt, db), between })) return true; keep.run(card.id, key); }
       catch (e) { tries.set(`${card.id}|${key}`, Date.now() + REST); console.error('[chat] answered', (e as Error).message); return false; }
       if (!waits(card.id)) return false;
     }

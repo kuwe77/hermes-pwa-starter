@@ -62,6 +62,8 @@ Questions work the same way. Pick one of the answers Hermes offers, or type your
 - **Files.** What Hermes made for you. Send it any kind of file too.
 - **Calls and voice notes.** Through the ChatGPT sign-in Hermes already has.
 - **Usage.** How much of each AI plan is used, at the top of the chats page, plus tokens by day, topic, bot and model.
+- **A chat with every bot.** Each bot in your Hermes has its own chat here, with nothing to set up and no Telegram. It goes on with the same chat Hermes Desktop keeps for that bot.
+- **Categories.** Put chats and bots under names of your own. Hold a chat on the phone, or right-click it on a computer, to pin, move, mute, rename, archive or delete it.
 - **Bots.** See, change, pause or add the bots in your Hermes.
 
 ### A PA that suggests, and waits for your yes

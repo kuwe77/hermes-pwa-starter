@@ -58,6 +58,10 @@ test('Common Room: each row says bot or session, and shows the thing they can do
     assert.match(rowOf(out, 't:5'), /aria-label="Open Lesson\.pdf"/); assert.ok(!rowOf(out, 't:6').includes('Open Lesson'));
   });
 });
+test('Common Room: a new category can be made from the header, and a bot in the list opens its chat', () => {
+  const out = frame(room); assert.ok(out.indexOf('class="tabset"') > 0 && out.indexOf('class="tabset"') < out.indexOf('class="scroll"')); assert.ok(out.includes('aria-label="New category"'));
+  withState({ topics: [...topics, topic('bot:quill', 'Quill', { kind: 'bot', bot: { id: 'quill', role: 'Writes', paused: false } })] }, () => { const list = frame(room); assert.ok(list.includes('href="/t/bot%3Aquill"') || list.includes('href="/t/bot:quill"')); assert.ok(!list.includes('href="/bots/quill"')); });
+});
 test('Common Room: a chat that works while something waits on you shows both', () => {
   place('/'); const run = (o: object) => { let out = ''; withState({ topics: [topics[0], topic('t:1', 'Payment', o)] }, () => { out = rowOf(frame(room), 't:1'); }); return out; };
   const on = run({ turn: 'working' }); assert.match(on, /role="progressbar"/); assert.match(plain(on), /Thinking.*Pay the invoice\?.*Review.*Later.*1 more/); assert.ok(on.indexOf('progressbar') < on.indexOf('Pay the invoice?'));

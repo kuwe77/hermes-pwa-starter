@@ -29,12 +29,13 @@ import * as pa from './pa.ts';
 import * as plugins from './plugins.ts';
 import * as update from './update.ts';
 import * as limits from './limits.ts';
+import * as categories from './categories.ts';
 
 /** The names of the page's own files. The app reads them off the page it is running (src/lib/shell.ts), so it knows when it is behind. */
 let seen = { at: 0, name: 'dev' };
 function latest(): string { try { const f = path.join(DIST, 'index.html'); const at = fs.statSync(f).mtimeMs; if (at !== seen.at) seen = { at, name: fs.readFileSync(f, 'utf8').match(/\/assets\/[\w.-]+\.(?:js|css)/g)?.join() || 'dev' }; return seen.name; } catch { return 'dev'; } }
 
-export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
+export async function build(opts: { dbFile?: string; connect?: boolean; call?: (bot: string) => GatewayLink } = {}) {
   const db = openStore(opts.dbFile);
   const bus = createBus();
   const gw = new GatewayLink();
@@ -72,7 +73,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   app.use('/api/*', auth.guard);
 
   const base = { db, bus, gw, settings, cards, files, push, audit };
-  const chat = createChat(app, base);
+  const chat = createChat(app, base, opts.call);
   const ctx: Ctx & { cards: typeof cards } = { ...base, topics: chat };
 
   const updates = update.register(app, ctx);
@@ -93,7 +94,7 @@ export async function build(opts: { dbFile?: string; connect?: boolean } = {}) {
   }));
   registerCards(app, ctx);
   push.register(app); files.register(app, ctx); registerClipboard(app, ctx);
-  for (const m of [voice, crons, hooks, bots, sources, pa, extras, vault, plugins, limits] as Module[]) await m.register(app, ctx);
+  for (const m of [voice, crons, hooks, bots, sources, pa, extras, vault, plugins, limits, categories] as Module[]) await m.register(app, ctx);
   app.all('/api/*', () => { throw new HttpError(404, 'Not found', 'not_found'); });
 
   if (fs.existsSync(DIST)) {

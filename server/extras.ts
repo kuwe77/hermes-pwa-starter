@@ -10,7 +10,7 @@ import { ASSISTANT, HERMES_HOME, LANGUAGE, OWNER } from './config.ts';
 import type { Ctx, Env } from './ctx.ts';
 import { openHermesDb } from './db.ts';
 import { cleanAssistant, cleanUser, preview } from './hermes/clean.ts';
-import { page, stateDb } from './hermes/history.ts';
+import { botDb, page, stateDb } from './hermes/history.ts';
 import type { CronRun, HookEvent } from '../shared/types.ts';
 
 const MIN = 60_000;
@@ -145,7 +145,7 @@ export async function explain(ctx: Ctx, as: ExplainAs, text: string): Promise<st
 }
 
 function messageText(id: string): string {
-  const n = Number(id.replace(/^m:/, ''));
+  const [, bot, no] = id.match(/^(?:m:)?(?:([\w.-]+):)?(\d+)$/) ?? []; const n = Number(no); const d = bot ? botDb(bot) : stateDb();
   const r = Number.isSafeInteger(n) ? stateDb().prepare("SELECT role,content FROM messages WHERE id=? AND role IN('user','assistant') AND COALESCE(display_kind,'')<>'hidden'").get(n) as { role: string; content: string } | undefined : undefined;
   const c = r && (r.role === 'user' ? cleanUser : cleanAssistant)(r.content ?? '');
   if (!c || c.hidden || !c.text) throw new HttpError(404, 'That message is not in Hermes any more', 'gone');
@@ -241,7 +241,7 @@ export function register(app: Hono<Env>, ctx: Ctx) {
   const writing = new Map<string, Promise<{ markdown: string; at: number }>>();
   app.get('/api/topics/:id/brief', async (c) => {
     const topic = topicOf(decodeURIComponent(c.req.param('id')));
-    const rows = topic.sessionId ? page([topic.sessionId], Number.MAX_SAFE_INTEGER, 40) : [];
+    const rows = topic.sessionId ? page([topic.sessionId], Number.MAX_SAFE_INTEGER, 40, ctx.topics.line(topic.id)?.db) : [];
     if (!rows.length || !topic.sessionId) return c.json({ markdown: 'Nothing here yet.', at: Date.now() });
     const last = rows[0].at; const sessionId = topic.sessionId;
     const hit = db.prepare('SELECT markdown,at FROM briefs WHERE topic_id=? AND session_id=? AND last_at=?').get(topic.id, sessionId, last);
@@ -249,8 +249,8 @@ export function register(app: Hono<Env>, ctx: Ctx) {
     const key = `${topic.id}|${last}`;
     let job = writing.get(key);
     if (!job) {
-      const lines = rows.toReversed().map((r) => `${r.role === 'user' ? 'User' : ASSISTANT}: ${r.clean.text.length > 1500 ? r.clean.text.slice(0, 1500) + ' [cut]' : r.clean.text || '(sent a file)'}`).join('\n\n');
-      job = write(ctx, `Catch the user up on this chat with their assistant ${ASSISTANT}. Talk to them as "you". ${LANGUAGE} At most 120 words of Markdown: one line on where things stand, then up to four bullets for what was done, what was decided and what is still waiting on you. Leave out a bullet that has nothing to say.`, lines.slice(-24_000))
+      const who = topic.kind === 'bot' ? topic.name : ASSISTANT; const lines = rows.toReversed().map((r) => `${r.role === 'user' ? 'User' : who}: ${r.clean.text.length > 1500 ? r.clean.text.slice(0, 1500) + ' [cut]' : r.clean.text || '(sent a file)'}`).join('\n\n');
+      job = write(ctx, `Catch the user up on this chat with their assistant ${who}. Talk to them as "you". ${LANGUAGE} At most 120 words of Markdown: one line on where things stand, then up to four bullets for what was done, what was decided and what is still waiting on you. Leave out a bullet that has nothing to say.`, lines.slice(-24_000))
         .then((markdown) => { const at = Date.now(); db.prepare('INSERT INTO briefs VALUES(?,?,?,?,?) ON CONFLICT(topic_id) DO UPDATE SET session_id=excluded.session_id,last_at=excluded.last_at,markdown=excluded.markdown,at=excluded.at').run(topic.id, sessionId, last, markdown, at); return { markdown, at }; })
         .finally(() => writing.delete(key));
       writing.set(key, job);

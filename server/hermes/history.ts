@@ -1,6 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openHermesDb } from '../db.ts';
-import { GROUP_CHAT, OWNER_ID } from '../config.ts';
+import { GROUP_CHAT, HERMES_HOME, OWNER_ID } from '../config.ts';
 import { cleanAssistant, cleanUser, preview, type Clean } from './clean.ts';
 
 export interface Route { sessionKey: string; threadId: string | null; sessionId: string }
@@ -11,6 +13,27 @@ export function stateDb(): DatabaseSync {
   db ??= openHermesDb('state.db');
   if (!db) throw new Error('Hermes history is not available');
   return db;
+}
+const bots = new Map<string, { db: DatabaseSync; ino: number }>();
+/** The history of another bot, which Hermes keeps in that bot's own folder. Null while it has none. */
+export function botDb(bot: string): DatabaseSync | null {
+  const file = path.join(HERMES_HOME, 'profiles', bot, 'state.db'); const st = fs.statSync(file, { throwIfNoEntry: false }); const had = bots.get(bot);
+  if (had && had.ino === st?.ino) return had.db;
+  if (had) { bots.delete(bot); try { had.db.close(); } catch {} }
+  if (!st) return null;
+  // Never the frozen way of opening that openHermesDb falls back on: this one is kept, and it has to see new messages.
+  try { const d = new DatabaseSync(file, { readOnly: true }); d.prepare('SELECT 1 FROM sessions LIMIT 1').get(); bots.set(bot, { db: d, ino: st.ino }); return d; } catch { return null; }
+}
+/** Every part of a chat that is not Telegram's, newest first. Hermes goes on in a new part when a chat gets long or starts over, and files each under the one it began with. */
+export function parts(owner: string, d = stateDb()): string[] {
+  try { const l = (d.prepare('SELECT id FROM sessions WHERE chat_id=? ORDER BY started_at DESC, rowid DESC').all(owner) as { id: string }[]).map((x) => x.id); return l.includes(owner) ? l : [...l, owner]; } catch { return [owner]; }
+}
+/** The one chat Hermes keeps with each of its bots. Hermes' own app finds it by this name too, so both show the same chat. */
+export const BOT_CHAT = 'Bot Chat';
+export function botChat(bot: string): { owner: string; current: string } | null {
+  const d = botDb(bot); if (!d) return null;
+  const s = d.prepare('SELECT id, chat_id c FROM sessions WHERE title=? LIMIT 1').get(BOT_CHAT) as { id: string; c: string | null } | undefined;
+  if (!s) return null; const owner = s.c || s.id; return { owner, current: parts(owner, d)[0] };
 }
 const GROUP_KEY = `agent:main:telegram:group:${GROUP_CHAT}:`;
 export const DM_KEY = `agent:main:telegram:dm:${OWNER_ID}`;
@@ -49,9 +72,9 @@ export function inOrder(rows: Row[]): Row[] {
 }
 
 /** Rows can share one timestamp, so a page always ends on a whole group: the next page starts strictly before it. */
-export function page(sessionIds: string[], before: number, limit: number): Row[] {
+export function page(sessionIds: string[], before: number, limit: number, d = stateDb()): Row[] {
   const out: Row[] = [];
-  const q = stateDb().prepare(PAGE);
+  const q = d.prepare(PAGE);
   for (const sid of sessionIds) {
     let at = before / 1000, order = -1, full = false;
     const size = Math.max(limit, 20);
@@ -71,15 +94,15 @@ export function page(sessionIds: string[], before: number, limit: number): Row[]
 }
 
 /** What the owner wrote in these sessions between two moments, oldest first. */
-export function typedSince(sessionIds: string[], from: number, to: number, limit = 300): Row[] {
-  const rows = stateDb().prepare(`SELECT m.id,m.session_id,m.role,m.content,m.timestamp,m.platform_message_id,m.display_kind,m.display_order FROM messages m WHERE m.session_id IN (SELECT value FROM json_each(?)) AND m.timestamp>? AND m.timestamp<=?
+export function typedSince(sessionIds: string[], from: number, to: number, limit = 300, d = stateDb()): Row[] {
+  const rows = d.prepare(`SELECT m.id,m.session_id,m.role,m.content,m.timestamp,m.platform_message_id,m.display_kind,m.display_order FROM messages m WHERE m.session_id IN (SELECT value FROM json_each(?)) AND m.timestamp>? AND m.timestamp<=?
     AND (m.active=1 OR m.compacted=1) AND m.role='user' AND m._compressed_summary=0 AND COALESCE(m.display_kind,'') NOT IN ('hidden','internal_notification') AND COALESCE(m.content,'')<>'' ORDER BY m.timestamp, m.id LIMIT ?`).all(JSON.stringify(sessionIds), from / 1000, to / 1000, limit) as any[];
   return rows.map(toRow).filter((r) => !r.clean.hidden);
 }
 
 /** What stood in the chat when message `id` was written at `at`: the last words said since `since`, and any that came only after it was written, while it waited its turn. */
-export function saidAround(sessionIds: string[], id: number, at: number, since: number): { before: string; unseen: string } {
-  const rows = (stateDb().prepare("SELECT content, timestamp*1000 at FROM messages WHERE session_id IN (SELECT value FROM json_each(?)) AND id<? AND role='assistant' AND (active=1 OR compacted=1) AND COALESCE(display_kind,'')='' AND trim(COALESCE(content,''))<>'' AND content NOT LIKE 'Operation interrupted%' ORDER BY id DESC LIMIT 12").all(JSON.stringify(sessionIds), id) as { content: string; at: number }[]);
+export function saidAround(sessionIds: string[], id: number, at: number, since: number, d = stateDb()): { before: string; unseen: string } {
+  const rows = (d.prepare("SELECT content, timestamp*1000 at FROM messages WHERE session_id IN (SELECT value FROM json_each(?)) AND id<? AND role='assistant' AND (active=1 OR compacted=1) AND COALESCE(display_kind,'')='' AND trim(COALESCE(content,''))<>'' AND content NOT LIKE 'Operation interrupted%' ORDER BY id DESC LIMIT 12").all(JSON.stringify(sessionIds), id) as { content: string; at: number }[]);
   const words = (r?: { content: string }) => (r ? cleanAssistant(r.content).text : ''); const [top] = rows; if (!top) return { before: '', unseen: '' };
   // Hermes gives a whole stretch one and the same time when it shortens a chat. Then only the order still counts.
   const redated = rows.some((r) => r !== top && Math.abs(r.at - top.at) < 1000); const waited = top.at > at + 5000 && !redated;
@@ -89,10 +112,10 @@ export function saidAround(sessionIds: string[], id: number, at: number, since: 
 
 export interface SessionInfo { id: string; source: string; key: string | null; title: string | null; startedAt: number; lastAt: number; count: number }
 /** What the owner would call the length of a chat: messages both of them can read, not tool traffic. */
-export function sessionInfo(id: string): SessionInfo | null {
-  const s = stateDb().prepare('SELECT source,session_key,title,started_at FROM sessions WHERE id=?').get(id) as any;
+export function sessionInfo(id: string, d = stateDb()): SessionInfo | null {
+  const s = d.prepare('SELECT source,session_key,title,started_at FROM sessions WHERE id=?').get(id) as any;
   if (!s) return null;
-  const m = stateDb().prepare("SELECT count(*) n, max(timestamp) t FROM messages WHERE session_id=? AND (active=1 OR compacted=1) AND _compressed_summary=0 AND role IN('user','assistant') AND COALESCE(content,'')<>'' AND COALESCE(display_kind,'') NOT IN ('hidden','internal_notification')").get(id) as { n: number; t: number | null };
+  const m = d.prepare("SELECT count(*) n, max(timestamp) t FROM messages WHERE session_id=? AND (active=1 OR compacted=1) AND _compressed_summary=0 AND role IN('user','assistant') AND COALESCE(content,'')<>'' AND COALESCE(display_kind,'') NOT IN ('hidden','internal_notification')").get(id) as { n: number; t: number | null };
   return { id, source: s.source, key: s.session_key, title: s.title || null, startedAt: Math.round(s.started_at * 1000), lastAt: Math.round((m.t ?? s.started_at) * 1000), count: m.n };
 }
 
@@ -102,24 +125,24 @@ export function planFrom(result: unknown): { done: number; total: number } | nul
   const s = r?.summary; const total = Number(s?.total) - (Number(s?.cancelled) || 0); const done = Number(s?.completed);
   return total > 0 && done >= 0 ? { done: Math.min(done, total), total } : null;
 }
-export function planNow(sessionId: string): { done: number; total: number } | null {
-  const r = stateDb().prepare("SELECT content FROM messages WHERE session_id=?1 AND role='tool' AND tool_name IN('todo_list','todo') AND timestamp>=COALESCE((SELECT max(timestamp) FROM messages WHERE session_id=?1 AND role='user' AND COALESCE(display_kind,'')=''),0) ORDER BY id DESC LIMIT 1").get(sessionId) as { content: string } | undefined;
+export function planNow(sessionId: string, d = stateDb()): { done: number; total: number } | null {
+  const r = d.prepare("SELECT content FROM messages WHERE session_id=?1 AND role='tool' AND tool_name IN('todo_list','todo') AND timestamp>=COALESCE((SELECT max(timestamp) FROM messages WHERE session_id=?1 AND role='user' AND COALESCE(display_kind,'')=''),0) ORDER BY id DESC LIMIT 1").get(sessionId) as { content: string } | undefined;
   return r ? planFrom(r.content) : null;
 }
 
-export function lastRow(sessionId: string): Row | null { return page([sessionId], Number.MAX_SAFE_INTEGER, 1)[0] ?? null; }
+export function lastRow(sessionId: string, d = stateDb()): Row | null { return page([sessionId], Number.MAX_SAFE_INTEGER, 1, d)[0] ?? null; }
 
-export function countSince(sessionId: string, at: number): number {
-  return (stateDb().prepare("SELECT count(*) n FROM messages WHERE session_id=? AND active=1 AND role='assistant' AND COALESCE(content,'')<>'' AND COALESCE(display_kind,'')='' AND timestamp>?").get(sessionId, at / 1000) as { n: number }).n;
+export function countSince(sessionId: string, at: number, d = stateDb()): number {
+  return (d.prepare("SELECT count(*) n FROM messages WHERE session_id=? AND active=1 AND role='assistant' AND COALESCE(content,'')<>'' AND COALESCE(display_kind,'')='' AND timestamp>?").get(sessionId, at / 1000) as { n: number }).n;
 }
 
-/** Words, not FTS syntax: each term is quoted so punctuation cannot break the query. `also` names sessions outside Telegram to look in. */
-export function search(query: string, also: string[] = [], limit = 40): (Row & { sessionKey: string | null; snippet: string })[] {
+/** Words, not FTS syntax: each term is quoted so punctuation cannot break the query. `also` names sessions outside Telegram to look in. In another bot's history (`other`) only those count: the rest of it is not a chat of this app. */
+export function search(query: string, also: string[] = [], limit = 40, other?: DatabaseSync): (Row & { sessionKey: string | null; snippet: string })[] {
   const terms = query.match(/[\p{L}\p{N}]+/gu);
   if (!terms?.length) return [];
   const match = terms.map((t, i) => (i === terms.length - 1 ? `"${t}"*` : `"${t}"`)).join(' ');
-  const rows = stateDb().prepare(`SELECT m.id,m.session_id,m.role,m.content,m.timestamp,m.platform_message_id,m.display_kind,s.session_key FROM messages_fts f JOIN messages m ON m.id=f.rowid JOIN sessions s ON s.id=m.session_id
-    WHERE messages_fts MATCH ? AND m.role IN('user','assistant') AND (m.active=1 OR m.compacted=1) AND m._compressed_summary=0 AND COALESCE(m.display_kind,'') NOT IN ('hidden','internal_notification') AND (s.source='telegram' OR s.id IN (SELECT value FROM json_each(?))) ORDER BY m.id DESC LIMIT ?`).all(match, JSON.stringify(also), limit * 15) as any[];
+  const rows = (other ?? stateDb()).prepare(`SELECT m.id,m.session_id,m.role,m.content,m.timestamp,m.platform_message_id,m.display_kind,s.session_key FROM messages_fts f JOIN messages m ON m.id=f.rowid JOIN sessions s ON s.id=m.session_id
+    WHERE messages_fts MATCH ? AND m.role IN('user','assistant') AND (m.active=1 OR m.compacted=1) AND m._compressed_summary=0 AND COALESCE(m.display_kind,'') NOT IN ('hidden','internal_notification') AND (${other ? '' : "s.source='telegram' OR "}s.id IN (SELECT value FROM json_each(?))) ORDER BY m.id DESC LIMIT ?`).all(match, JSON.stringify(also), limit * 15) as any[];
   // A summarised chat carries its last messages into the next session, so the same words can be stored twice.
   const seen = new Set<string>();
   return rows.map((r) => ({ ...toRow(r), sessionKey: r.session_key as string | null })).filter((r) => { const k = `${r.at}|${r.role}|${r.clean.text.slice(0, 80)}`; return !r.clean.hidden && !seen.has(k) && !!seen.add(k); }).slice(0, limit).map((r) => ({ ...r, snippet: around(r.clean.text, terms) }));

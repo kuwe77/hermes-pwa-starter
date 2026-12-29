@@ -10,6 +10,8 @@ import { go, link, useCardParam, usePath } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, took, when } from '../../lib/time.ts';
 import { asks, FirstChat, front, HomeKeys, isHere, NewChat, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
+import { inCat, listed, useCats } from '../../lib/chats.ts';
+import { CatFoot, Cats, MoreKey } from '../../ui/ChatMenu.tsx';
 import { LimitsKey } from '../../ui/Limits.tsx';
 import { UpdateBar } from '../../ui/UpdateBar.tsx';
 import { Stack } from '../../ui/Stack.tsx';
@@ -26,7 +28,7 @@ import { Toy, type Mood } from './Toy.tsx';
 const MAIN = 'default'; const E = encodeURIComponent;
 const useBots = () => useLoad(() => api<Bot[]>('/api/bots'), [useApp((s) => s.botTick), useApp((s) => s.synced)], 'bots');
 /** Who answers in a topic: the bot it is locked to, or Hermes. */
-const whoIn = (t?: Topic) => t?.lockedTo ?? MAIN;
+const whoIn = (t?: Topic) => t?.bot?.id ?? t?.lockedTo ?? MAIN;
 /** A bot is doing whatever its topics say it is doing. */
 function useMood(id: string, state = 'on'): { mood: Mood; topic?: Topic; beat: number } {
   const topics = useApp((s) => s.topics); const held = useApp((s) => id === MAIN && !!s.open?.some((c) => c.state === 'open' && asks(c)));
@@ -36,7 +38,7 @@ function useMood(id: string, state = 'on'): { mood: Mood; topic?: Topic; beat: n
 const WORD: Record<Mood, string> = { idle: 'Ready', working: 'Working', waiting: 'Needs you', off: 'Off' };
 const LiveToy = ({ id, name, state, size, bust }: { id: string; name: string; state?: string; size: number; bust?: boolean }) => { const m = useMood(id, state); return <Toy id={id} name={name} mood={m.mood} beat={m.beat} size={size} bust={bust} />; };
 /** The toy of whoever answers in this topic, in the state that topic is in. */
-function TopicToy({ id, size, bust }: { id: string; size: number; bust?: boolean }) { const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => t?.turn ?? s.turns[id]?.state ?? 'idle'); const beat = useApp((s) => s.pulses[id] ?? 0); const who = whoIn(t); return <Toy id={who} name={who === MAIN ? 'Hermes' : who} mood={turn === 'waiting' ? 'waiting' : turn === 'idle' ? 'idle' : 'working'} beat={beat} size={size} bust={bust} />; }
+function TopicToy({ id, size, bust }: { id: string; size: number; bust?: boolean }) { const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => t?.turn ?? s.turns[id]?.state ?? 'idle'); const beat = useApp((s) => s.pulses[id] ?? 0); const who = whoIn(t); return <Toy id={who} name={who === MAIN ? 'Hermes' : t?.bot ? t.name : who} mood={t?.bot?.paused ? 'off' : turn === 'waiting' ? 'waiting' : turn === 'idle' ? 'idle' : 'working'} beat={beat} size={size} bust={bust} />; }
 
 /** Hermes at the front of the shelf, saying the one thing that matters most right now. */
 function Stage({ size }: { size: number }) {
@@ -48,10 +50,11 @@ function Stage({ size }: { size: number }) {
   return <div className="podium"><a className="boss" aria-label={`Hermes, ${WORD[mood]}`} {...link('/bots/default')}><Toy id={MAIN} name="Hermes" mood={mood} beat={beat} size={size} /></a><div className="speech"><div>{text}</div>{to && <a className="btn" data-v={n || dm?.unread ? 'ask' : 'primary'} data-s="sm" {...link(to)}>{act}</a>}</div></div>;
 }
 function Shelf() {
-  const { data } = useBots(); const team = data?.filter((b) => !b.isMain) ?? [];
-  return <nav className="shelf" aria-label="Bots">{team.map((b) => <Mate key={b.id} b={b} />)}</nav>;
+  const team = listed(useApp((s) => s.topics))?.filter((t) => t.kind === 'bot') ?? [];
+  return <nav className="shelf" aria-label="Bots">{team.map((t) => <Mate key={t.id} t={t} />)}</nav>;
 }
-function Mate({ b }: { b: Bot }) { const { mood, beat } = useMood(b.id, b.state); return <a className="mate" data-mood={mood} aria-label={`${b.name}, ${WORD[mood]}`} {...link(`/bots/${E(b.id)}`)}><Toy id={b.id} name={b.name} mood={mood} beat={beat} size={58} /><span className="clip">{b.name}</span></a>; }
+/** One tap and they are talking to that bot. */
+function Mate({ t }: { t: Topic }) { const id = t.bot?.id ?? t.id.slice(4); const { mood, beat } = useMood(id, t.bot?.paused ? 'paused' : 'on'); return <a className="mate" data-chat={t.id} data-mood={mood} aria-label={`${t.name}, ${WORD[mood]}${t.unread ? `, ${t.unread} new` : ''}`} {...link(topicTo(t.id))}><Toy id={id} name={t.name} mood={mood} beat={beat} size={58} />{t.unread > 0 && <span className="unread" aria-hidden="true">{many(t.unread)}</span>}<span className="clip">{t.name}</span></a>; }
 function TellHermes() {
   const to = useApp((s) => front(s.topics)?.id); const [make, setMake] = useState(false); const inside = <><span>Tell Hermes what to do</span><i><ArrowUp size={20} strokeWidth={2.4} /></i></>;
   return to ? <a className="tell" {...link(topicTo(to))}>{inside}</a> : <><button className="tell" onClick={() => setMake(true)}>{inside}</button>{make && <NewChat onClose={() => setMake(false)} />}</>;
@@ -60,11 +63,12 @@ function TellHermes() {
 /** One topic as a tile. Its colour is its state: green is working, yellow is waiting on them. */
 function Room({ t }: { t: Topic }) {
   const says = useSays(t); const I = symbol(t.name); const who = t.lockedTo;
-  return <a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(rowTo(t))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a>;
+  return <div className="held" data-chat={t.id}><a className="room" data-turn={t.turn === 'queued' ? 'working' : t.turn} data-unread={t.unread > 0 || undefined} {...link(rowTo(t))}><span className="top"><I size={24} strokeWidth={1.9} aria-hidden="true" /><span className="signs"><Signs t={t} /></span>{t.unread > 0 && <span className="unread" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</span><b className="wrap2">{t.name}</b><span className="last">{says}</span>{(t.turn !== 'idle' || who) && <span className="in"><TopicToy id={t.id} size={46} bust /></span>}{t.turn === 'idle' && t.last && <time>{when(t.last.at)}</time>}</a><MoreKey t={t} /></div>;
 }
 function Floor() {
-  const topics = useApp((s) => s.topics)?.filter((t) => t.kind !== 'dm');
-  return <div className="floor"><h2>Rooms</h2>{!topics ? <Skeleton rows={4} h={120} /> : topics.length ? <nav className="rooms" aria-label="Topics">{[...topics].sort((a, b) => Number(b.turn !== 'idle') - Number(a.turn !== 'idle')).map((t) => <Room key={t.id} t={t} />)}</nav> : <FirstChat />}{topics && <PutAway n={topics.length} />}</div>;
+  // The bots stand on the shelf already. In a category they stand among its rooms.
+  const all = useApp((s) => s.topics); const { now } = useCats(); const topics = all && inCat(listed(all)!, now).filter((t) => now || (t.kind !== 'dm' && t.kind !== 'bot'));
+  return <div className="floor"><h2>Rooms</h2>{all && <Cats />}{!topics ? <Skeleton rows={4} h={120} /> : topics.length ? <nav className="rooms" aria-label="Topics">{[...topics].sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.turn !== 'idle') - Number(a.turn !== 'idle')).map((t) => <Room key={t.id} t={t} />)}</nav> : !now && <FirstChat />}{topics && <CatFoot n={topics.length} />}{topics && !now && <PutAway n={topics.length} />}</div>;
 }
 
 const NAV: [string, string, LucideIcon][] = [['/', 'Crew', Users], ['/inbox', 'Needs you', Hand], ['/today', 'Today', Sun], ['/more', 'More', Menu]];
@@ -78,7 +82,7 @@ function CrewFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Fra
       list={<section className="screen chome"><header className="bar" data-root=""><h1>Hermes</h1><LimitsKey /><HomeKeys call={false} /></header><div className="scroll"><Stage size={118} /><Shelf /><div className="sheetlet"><TellHermes /><Floor /></div></div><UpdateBar /></section>} />}</main>
     {!wide && <nav className="cdock" aria-label="Main">{NAV.slice(0, 2).map((x) => tab(...x))}<button className="ring" aria-label="Call Hermes" onClick={() => go('/call/dm')}><Phone size={26} /></button>{NAV.slice(2).map((x) => tab(...x))}</nav>}</div>;
 }
-const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const topics = useApp((s) => s.topics); return <nav className="roomlist" aria-label="Topics">{topics?.map((t) => { const I = symbol(t.name); return <a key={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
+const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const { cats, now } = useCats(); const topics = inCat(listed(useApp((s) => s.topics)) ?? [], now).filter((t) => now || t.kind !== 'bot'); return <nav className="roomlist" aria-label="Topics">{cats.length > 0 && <Cats />}{topics.map((t) => { const I = symbol(t.name, t.kind === 'bot'); return <a key={t.id} data-chat={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };
 /** On a wide screen the bot stands beside its chat, with what it does here on a schedule. */
 function Bench({ id }: { id: string }) {
   const t = useApp((s) => s.topics?.find((x) => x.id === id)); const turn = useApp((s) => s.turns[id]?.state ?? 'idle'); const since = useApp((s) => s.turns[id]?.startedAt); const step = useApp((s) => s.turns[id]?.steps.at(-1)?.label); const now = useNow(1000, turn !== 'idle'); const { data: bots } = useBots(); const { data: crons } = useLoad(() => api<Cron[]>('/api/crons'), [useApp((s) => s.cronTick)], 'crons'); const who = whoIn(t); const b = bots?.find((x) => (who === MAIN ? x.isMain : x.id === who)); const jobs = crons?.filter((c) => c.enabled && c.topicId === id).sort((a, z) => (a.nextAt ?? 9e15) - (z.nextAt ?? 9e15)).slice(0, 6) ?? [];

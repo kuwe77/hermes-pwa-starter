@@ -2,11 +2,11 @@
 
 import type { Re } from './reply.ts';
 /** `pa` is the PA's own chat. In a list it opens the PA page. */
-export type TopicKind = 'topic' | 'dm' | 'app' | 'pa';
+export type TopicKind = 'topic' | 'dm' | 'app' | 'pa' | 'bot';
 export type TurnState = 'idle' | 'queued' | 'working' | 'waiting';
 
 export interface Topic {
-  /** Stable: `t:<threadId>` for a Telegram topic, `dm` for the direct chat, `app:<sessionId>` for a chat made here. */
+  /** Stable: `t:<threadId>` for a Telegram topic, `dm` for the direct chat, `app:<sessionId>` for a chat made here, `bot:<name>` for the one chat with another bot. */
   id: string;
   kind: TopicKind;
   threadId: string | null;
@@ -30,7 +30,15 @@ export interface Topic {
   muted: boolean;
   /** Messages are saved without asking Hermes to reply. */
   notesOnly: boolean;
+  /** The category it was put in, by id. */
+  category: string | null;
+  /** Not on the list: put in the archive, or taken off it until something new comes in. */
+  away: 'archived' | 'removed' | null;
+  /** Who answers, when that is not the main bot. */
+  bot: { id: string; role: string; paused: boolean } | null;
 }
+/** A name the owner sorts chats under. */
+export interface Category { id: string; name: string }
 
 export interface MediaItem {
   /** `file` ids resolve at /api/files/:id/raw. */
@@ -163,6 +171,8 @@ export interface Settings {
   design: string;
   /** Which head each chat and bot was given, by id. A head once given stays. */
   heads?: Record<string, string>;
+  /** In the order they stand in. */
+  categories: Category[];
   voice: string;
   transcriber: 'chatgpt' | 'local';
   confirmVoiceNotes: boolean;

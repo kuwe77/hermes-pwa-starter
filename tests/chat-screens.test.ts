@@ -12,7 +12,7 @@ const { Viewer } = await import('../src/ui/Viewer.tsx' as string);
 const { standalone } = await import('../src/ui/Mermaid.tsx' as string);
 // Server rendering reads the store's first state, so that is the one to fill.
 const given = (s: Partial<ReturnType<typeof useApp.getState>>) => void Object.assign(useApp.getInitialState(), s);
-const topic = (o: Partial<Topic> = {}): Topic => ({ id: 't:1', kind: 'topic', threadId: '1', name: 'Payment', color: '#2dd4bf', sessionId: 's2', lockedTo: null, model: null, turn: 'idle', turnStartedAt: null, unread: 0, openCards: 0, last: null, pinned: false, muted: false, notesOnly: false, ...o });
+const topic = (o: Partial<Topic> = {}): Topic => ({ id: 't:1', kind: 'topic', threadId: '1', name: 'Payment', color: '#2dd4bf', sessionId: 's2', lockedTo: null, model: null, turn: 'idle', turnStartedAt: null, unread: 0, openCards: 0, last: null, pinned: false, muted: false, notesOnly: false, category: null, away: null, bot: null, ...o });
 const event: HookEvent = { id: 'ev:1', source: 'shop', type: 'paid', title: 'RM500 paid', body: '', url: null, severity: 'good', topicId: 't:1', at: 1000, test: false };
 given({ topics: [topic()], feeds: { 't:1': { items: [{ type: 'event', at: 1000, event }], before: null, loaded: true, error: null } } });
 

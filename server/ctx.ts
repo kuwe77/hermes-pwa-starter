@@ -31,6 +31,10 @@ export interface TopicsApi {
   create(name: string): Promise<Topic>;
   /** Puts a chat of this app away, or brings it back. False when there is no such chat. */
   putAway(topicId: string, away: boolean): boolean;
+  /** Where a chat is talked about with Hermes: whose line, under which id, and the history it is written in (the main one when missing). Null before its first message. */
+  line(topicId: string): { gw: GatewayLink; sessionId: string; db?: DatabaseSync } | null;
+  /** Looks again at which bots there are. */
+  roll(): Promise<void>;
   /** Mark something new so the list refreshes. */
   touch(topicId: string): void;
 }

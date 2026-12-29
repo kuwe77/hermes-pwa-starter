@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { LinkState } from '../../shared/types.ts';
 import { ticket } from './control.ts';
@@ -8,7 +9,7 @@ export class RpcError extends Error {
 }
 export interface GwEvent { type: string; session_id: string; payload: any; seq?: number; execution_generation?: number; admission_id?: string }
 
-/** One socket to the Hermes gateway for the whole app. Emits `event`, `request`, `up`, `down`. */
+/** One socket to the Hermes gateway, for the main bot or for the one named. Emits `event`, `request`, `up`, `down`. */
 export class GatewayLink extends EventEmitter {
   state: LinkState = 'connecting';
   private ws: WebSocket | null = null;
@@ -16,6 +17,8 @@ export class GatewayLink extends EventEmitter {
   private waiting = new Map<number, { ok: (v: any) => void; no: (e: Error) => void; t: NodeJS.Timeout }>();
   private retry = 0;
   private stopped = false;
+  readonly bot?: string;
+  constructor(bot?: string) { super(); this.bot = bot; }
 
   start() { void this.dial(); }
   stop() { this.stopped = true; this.ws?.close(); }
@@ -25,7 +28,7 @@ export class GatewayLink extends EventEmitter {
   private async dial() {
     if (this.stopped) return;
     try {
-      const t = await ticket();
+      const t = await ticket(this.bot);
       const ws = new WebSocket(t.url, t.protocols);
       this.ws = ws;
       // A socket given up on can still speak or close much later; only the current one counts.
@@ -65,6 +68,11 @@ export class GatewayLink extends EventEmitter {
     } else if (f.method === 'event') this.emit('event', f.params as GwEvent);
     else if (f.method) this.emit('request', f);
   }
+  /** Resolves once the line is open, or says that it is not. */
+  ready(ms = 20_000): Promise<void> {
+    if (this.state === 'live') return Promise.resolve();
+    return new Promise((ok, no) => { const up = () => { clearTimeout(t); ok(); }; const t = setTimeout(() => { this.off('up', up); no(new Error('Hermes is not reachable right now')); }, ms); this.once('up', up); });
+  }
   /** Hermes asked this app for something (a `request`). Only a refusal is ever sent back: there is nothing here to answer with. */
   decline(id: string, message: string) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message } })); }
   rpc<T = any>(method: string, params: Record<string, unknown> = {}, timeout = 30_000): Promise<T> {
@@ -77,4 +85,15 @@ export class GatewayLink extends EventEmitter {
       ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
     });
   }
+}
+
+/** Changes something about a whole chat, in the place the chat is now. */
+export async function changer(line: Pick<GatewayLink, 'rpc'>, sessionId: string) {
+  const at = await line.rpc<any>('session.resume', { session_id: sessionId, omit_messages: true }); let fence = { revision: at.revision, generation: at.execution_generation };
+  const send = async (operation: string, payload: object, again = true): Promise<any> => {
+    try { return await line.rpc<any>('session.mutate', { session_id: at.session_id ?? sessionId, request_id: randomUUID(), expected_revision: fence.revision, expected_generation: fence.generation, operation, payload }); }
+    // Someone else changed the chat in between. Hermes refused before doing anything, so one fresh try is safe.
+    catch (e: any) { if (!again || !['revision_conflict', 'stale_generation'].includes(e?.reason) || e.data?.revision == null) throw e; fence = { revision: e.data.revision, generation: e.data.execution_generation ?? fence.generation }; return send(operation, payload, false); }
+  };
+  return send;
 }

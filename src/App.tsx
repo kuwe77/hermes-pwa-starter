@@ -13,6 +13,7 @@ import type { Me } from '../shared/types.ts';
 import { followDesign, useDesign } from './designs/index.tsx';
 import { Bar, Empty, forgetPages, offer, Screen, Toasts, warm } from './ui/kit.tsx';
 import { Desk } from './ui/Desk.tsx';
+import { ChatMenu } from './ui/ChatMenu.tsx';
 import { Scene, type View } from './ui/Scene.tsx';
 import { Chat, Past } from './screens/Chat.tsx';
 import { Inbox } from './screens/Inbox.tsx';
@@ -56,5 +57,5 @@ export function App() {
   const named = topics?.find((t) => t.id === topic)?.name ?? NAMES[seg[0]] ?? '';
   const lost = linkState === 'down' || (linkState === 'offline' && !updating);
   const banner = lost ? <div className="offline" role="status"><WifiOff size={18} />{linkState === 'offline' ? 'Computer out of reach. This may be old.' : 'Hermes is restarting. Messages wait.'}</div> : fresh ? <button className="offline" data-c="new" onClick={() => void fetchShell().finally(restart)}>The app was updated. Tap to open the new one.</button> : null;
-  return <><D.Frame key={D.id} path={path} topic={topic} view={view} wide={wide} banner={banner} bare={!!(topic || seg[0] === 'archive') && !wide} waiting={waiting} chat={topic ? <Chat key={topic} id={topic} /> : null} page={path === '/' || topic ? null : page()} />{wide && <Desk name={named} waiting={waiting} />}<Toasts /></>;
+  return <><D.Frame key={D.id} path={path} topic={topic} view={view} wide={wide} banner={banner} bare={!!(topic || seg[0] === 'archive') && !wide} waiting={waiting} chat={topic ? <Chat key={topic} id={topic} /> : null} page={path === '/' || topic ? null : page()} />{wide && <Desk name={named} waiting={waiting} />}<ChatMenu /><Toasts /></>;
 }

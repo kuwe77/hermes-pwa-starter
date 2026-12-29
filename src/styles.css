@@ -167,7 +167,7 @@ label.f { display: grid; gap: 7px; font-weight: 620; font-size: var(--t-sm); }
 .home { padding: 0 var(--gut) 10px; display: grid; gap: 10px; } .home::before { content: ''; height: 98px; }
 .pane { border-radius: 28px; overflow: hidden; }
 .topic { display: flex; align-items: center; gap: 12px; padding: 12px 18px 13px 14px; min-height: 72px; color: inherit; text-decoration: none; position: relative; } .topic .mid { flex: 1; min-width: 0; display: grid; gap: 2px; } .topic .ln { display: flex; align-items: baseline; gap: 10px; min-width: 0; } .topic .ln > .clip { flex: 1; }
-.topic + .topic::before { content: ''; position: absolute; inset: 0 18px auto 66px; height: 1px; background: var(--rule); }
+:is(.topic + .topic, .held + .held > .topic)::before { content: ''; position: absolute; inset: 0 18px auto 66px; height: 1px; background: var(--rule); }
 .mark { width: 40px; height: 40px; flex: none; display: grid; place-items: center; color: var(--ink); } .mark.s { width: 30px; height: 30px; }
 .topic .name { font-weight: 620; font-size: var(--t-md); letter-spacing: -0.01em; }
 .topic time { font-size: var(--t-xs); color: var(--muted); }
@@ -277,6 +277,20 @@ label.f { display: grid; gap: 7px; font-weight: 620; font-size: var(--t-sm); }
 /* Their bubble has its own colour, so tables and code in it take their colours from its words. */
 .msg.you .bub :is(.code, .md .tbl) { background: color-mix(in oklab, currentColor 10%, transparent); box-shadow: none; color: inherit; } .msg.you .bub pre code { background: none; } .msg.you .bub :is(th, .code > div, .code [class]) { color: inherit; } .msg.you .bub blockquote::before { color: inherit; } .msg.you .bub .md td { border-color: color-mix(in oklab, currentColor 22%, transparent); }
 
+/* ---- a chat's options: hold it, right click it, or press its dots ---- */
+.held { position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.morekey { position: absolute; z-index: 2; right: 10px; top: 8px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px oklch(0.2 0.03 260 / 0.2); opacity: 0; } .morekey:focus-visible { opacity: 1; }
+/* With a finger the row itself is held. The button stays for a screen reader and takes no touch. */
+@media (hover: none) { .morekey { clip-path: inset(50%); pointer-events: none; } }
+@media (hover: hover) { [data-chat]:hover > .morekey { opacity: 1; } .morekey:hover { color: var(--accent-ink); } }
+@media (pointer: coarse) { [data-chat], [data-chat] a, [data-cat] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; } [data-chat][data-hold] { opacity: 0.62; transition: opacity 220ms 130ms; } }
+.opts .row { min-height: 50px; text-align: left; } .opts .row > svg:first-child { flex: none; color: var(--accent-ink); } .opts .row > .sm { max-width: 45%; } .opts .row[data-bad], .opts .row[data-bad] > svg:first-child { color: var(--bad-ink); }
+.optback { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; font-weight: 640; } .naming { display: grid; gap: 12px; padding: 4px 0; }
+dialog.sheet.pop { position: fixed; inset: auto; width: 262px; margin: 0; max-height: calc(100dvh - 16px); } :root:root:root dialog.sheet.pop, :root:root:root dialog.sheet.pop::before { border-radius: 16px; } dialog.sheet.pop[open] { grid-template-rows: minmax(0, 1fr); animation: fade 110ms; } dialog.sheet.pop::before { box-shadow: inset 0 0 0 1px var(--rule); } :root:root dialog.sheet.pop::backdrop { background: none; animation: none; } dialog.sheet.pop > div { padding: 6px; }
+.pop .list { margin: 0; } .pop .opts .row.row { min-height: 38px; padding: 6px 10px; gap: 11px; border-radius: 10px; font-size: var(--t-sm); font-weight: 520; } .pop .opts .row.row::before { content: none; } .pop .opts .row.row:is(:hover, :focus-visible) { background: var(--accent-soft); outline: none; } .pop .optback { min-height: 36px; padding: 0 8px 0 5px; font-size: var(--t-sm); } .pop .naming { padding: 6px 8px 8px; }
+.cats { align-items: center; } .chip .unread { margin: 0 -4px 0 1px; } [data-cat][aria-pressed='true'] .unread { background: color-mix(in oklab, currentColor 20%, transparent); color: inherit; } .catfoot { justify-self: center; } .home > .cats { margin-top: 2px; }
+.tick { flex: none; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--muted); } [aria-checked='true'] > .tick { background: var(--go); color: var(--on-go); box-shadow: none; } .picklist .row { min-height: 56px; text-align: left; } .picklist .row > .sm { max-width: 38%; } .pickdone { position: sticky; bottom: calc(-1 * var(--foot, 24px)); margin: 0 -22px calc(-1 * var(--foot, 24px)); padding: 12px 22px var(--foot, 24px); background: color-mix(in oklab, var(--float) 82%, var(--surface)); border-top: 1px solid var(--rule); } .pickdone .btn { width: 100%; }
+.partings { display: flex; flex-wrap: wrap; gap: 8px; } .partings .btn { flex: 1 1 auto; white-space: nowrap; } .botchat { width: 100%; max-width: 420px; margin-bottom: 14px; }
 /* ---- sheets ---- */
 dialog.sheet { border: 0; padding: 0; color: inherit; background: none; width: min(560px, 100% - 16px); max-width: none; max-height: min(86dvh, 860px); margin: auto auto max(calc(var(--bot) - 20px), 8px); border-radius: 34px; box-shadow: var(--lift); overflow: hidden; overscroll-behavior: contain; }
 dialog.sheet[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: up 280ms var(--ease); } /* The glass is on its own layer: on the dialog itself it would trap the notices inside the sheet. */

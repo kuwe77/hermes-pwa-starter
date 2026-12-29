@@ -74,7 +74,7 @@ function setup(over: { served?: string[]; work?: number; configure?: any; mutate
   app.onError((e, c) => (e instanceof HttpError ? c.json({ error: e.message, code: e.code }, e.status as 400) : (console.error(e), c.json({ error: 'x' }, 500))));
   app.use('*', async (c, next) => { c.set('device', { id: 'd1' }); await next(); });
   app.get('/api/crons', (c) => c.json(c.req.header('cookie') ? [{ id: 'j1', bot: 'quill' }, { id: 'j2', bot: 'default' }] : []));
-  register(app, { db, gw, topics: { bySession: () => null, get: (id: string) => (id === 't:12' ? { id, name: 'Work', sessionId: 'S1', model: null, ...over.topic } : id === 't:9' ? { id, name: 'New', sessionId: null, model: null } : null), touch: (id: string) => touched.push(id) }, audit: (_d: any, a: string, x: string) => audits.push(`${a} ${x}`) } as any, ctl as any);
+  register(app, { db, gw, topics: { bySession: () => null, get: (id: string) => (id === 't:12' ? { id, name: 'Work', sessionId: 'S1', model: null, ...over.topic } : id === 't:9' ? { id, name: 'New', sessionId: null, model: null } : null), touch: (id: string) => touched.push(id), line: (id: string) => (id === 't:12' ? { gw, sessionId: 'S1' } : null), roll: async () => {} }, audit: (_d: any, a: string, x: string) => audits.push(`${a} ${x}`) } as any, ctl as any);
   const call = async (p: string, method = 'GET', body?: unknown) => { const r = await app.request(p, { method, headers: { cookie: 'a=b' }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json() as any }; };
   return { call, calls, verbs, audits, touched, gw };
 }

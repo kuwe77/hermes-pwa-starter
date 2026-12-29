@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -40,7 +41,7 @@ interface Line { role: 'you' | 'assistant'; text: string }
 export interface Deps {
   credential(mode: 'peek' | 'use', rejected?: string): Promise<Credential>;
   fetch: typeof fetch;
-  recent(sessionId: string): Line[];
+  recent(sessionId: string, db?: DatabaseSync): Line[];
   local(a: Audio): Promise<string>;
 }
 
@@ -131,7 +132,7 @@ export function hermesDeps(): Deps {
       try { return await runPython(p, CREDENTIAL_PY, [root, mode], 45_000); }
       catch (e) { console.error('[voice] login check:', (e as Error).message); throw new HttpError(503, 'Hermes did not answer when asked for its ChatGPT login. Try again in a moment.', 'voice_login_check'); }
     }),
-    recent: (sessionId) => page([sessionId], Number.MAX_SAFE_INTEGER, 10).reverse().map((r) => ({ role: r.role === 'user' ? 'you' : 'assistant', text: r.clean.text })),
+    recent: (sessionId, db) => page([sessionId], Number.MAX_SAFE_INTEGER, 10, db).reverse().map((r) => ({ role: r.role === 'user' ? 'you' : 'assistant', text: r.clean.text })),
     async local(a) {
       const file = path.join(DATA_DIR, 'uploads', `voice-${randomUUID()}.${a.ext}`);
       try {
@@ -150,8 +151,9 @@ const SECRET_PAIR = /\b(password|passcode|kata laluan|token|secret|api[ _-]?key|
 export const redact = (s: string) => s.replace(SECRET, '[hidden]').replace(SECRET_PAIR, '$1$2[hidden]');
 
 /** Under 1400 characters, so a `ga` call can take it as a single instructions append. */
-export function briefing(topic: string): string {
-  return `You are the voice of ${ASSISTANT} on a live call with ${OWNER || 'the owner'}. ${ASSISTANT} is their agent and runs on Hermes. This call belongs to the topic "${topic.replace(/["\s]+/g, ' ').trim().slice(0, 60)}".
+export function briefing(topic: string, bot = false): string {
+  const name = topic.replace(/["\s]+/g, ' ').trim().slice(0, 60);
+  return `${bot ? `You are the voice of ${name} on a live call with ${OWNER || 'the owner'}. ${name} is one of their bots and runs on Hermes.` : `You are the voice of ${ASSISTANT} on a live call with ${OWNER || 'the owner'}. ${ASSISTANT} is their agent and runs on Hermes. This call belongs to the topic "${name}".`}
 
 ${LANGUAGE.slice(0, 200)} One or two short sentences a turn. Do not speak first. Stop when interrupted.
 
@@ -308,7 +310,7 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
     if (typeof b.sdp !== 'string' || !b.sdp.startsWith('v=0') || !b.sdp.includes('m=audio')) throw new HttpError(400, 'The phone did not offer a valid call. Close it and try again.', 'bad_sdp');
     if (b.sdp.length > MAX_SDP) throw new HttpError(413, 'The call offer from the phone is too large', 'too_big');
     const topic = topicOf(b.topicId);
-    if (topic.notesOnly) throw new HttpError(409, 'This topic only saves notes, so Hermes cannot answer a call here. Turn that off first.', 'notes_only');
+    if (topic.notesOnly) throw new HttpError(409, 'This chat only saves notes, so nobody can answer a call here. Turn that off first.', 'notes_only');
     if (b.voice != null && !VOICES.includes(b.voice)) throw new HttpError(400, 'That voice is not available. Pick another one.', 'bad_voice');
     const chosen = b.voice ?? ctx.settings.get().voice; const voice = VOICES.includes(chosen) ? chosen : VOICES[0];
 
@@ -318,8 +320,8 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
     starts.set(device, [...recent, now]); starting.add(device);
     try {
       let history: Item[] = [];
-      try { if (topic.sessionId) history = seed(deps.recent(topic.sessionId)); } catch (e) { console.error('[voice] no history for the call:', (e as Error).message); }
-      const brief = briefing(topic.name);
+      try { if (topic.sessionId) history = seed(deps.recent(topic.sessionId, ctx.topics.line(topic.id)?.db)); } catch (e) { console.error('[voice] no history for the call:', (e as Error).message); }
+      const brief = briefing(topic.name, topic.kind === 'bot');
       const a = await exchange(deps, { sdp: b.sdp, voice, briefing: brief, history });
       const id = randomUUID();
       // A page that died mid-call never hung up, so a new call takes over instead of being refused.
@@ -340,12 +342,12 @@ export function register(app: Hono<Env>, ctx: Ctx, deps: Deps = hermesDeps()): v
 
   app.post('/api/voice/delegate', small, async (c) => {
     const b = await body(c); const call = callOf(c, b.callId);
-    if (call.state !== 'live') throw new HttpError(409, call.state === 'replaced' ? 'A newer call took over on this device' : 'That call has ended, so nothing was sent to Hermes', 'call_over');
+    if (call.state !== 'live') throw new HttpError(409, call.state === 'replaced' ? 'A newer call took over on this device' : 'That call has ended, so nothing was sent', 'call_over');
     if (b.topicId !== call.topic_id) throw new HttpError(409, 'This call belongs to another topic', 'wrong_topic');
     const itemId = typeof b.itemId === 'string' ? b.itemId : '';
     if (!itemId || itemId.length > 200) throw new HttpError(400, 'That request has no id, so it was not sent', 'bad_id');
     const text = String(b.text ?? '').trim().slice(0, 8000);
-    if (!text) throw new HttpError(400, 'No words came through, so nothing was sent to Hermes', 'empty');
+    if (!text) throw new HttpError(400, 'No words came through, so nothing was sent', 'empty');
     const topic = topicOf(call.topic_id); const busy = topic.turn !== 'idle';
 
     const key = `${call.id}\n${itemId}`;

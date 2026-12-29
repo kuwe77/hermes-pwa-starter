@@ -30,7 +30,7 @@ function setup(o: { replies?: (Response | Error)[]; deps?: Partial<Deps>; transc
   const db = openStore(':memory:');
   const ctx = {
     db, settings: { get: () => ({ transcriber: o.transcriber ?? 'chatgpt', voice: o.voice ?? 'cove' }) }, audit: (_d: any, a: string) => audits.push(a),
-    topics: { get: (id: string) => (id === 't:5' ? { id, name: 'Invoices', sessionId: 's1', turn: 'idle', notesOnly: false, ...o.topic } : null), send: async (topicId: string, input: any) => { sent.push({ topicId, input }); return o.send ? o.send(topicId, input) : { clientId: input.clientId, state: 'queued' }; } },
+    topics: { get: (id: string) => (id === 't:5' ? { id, name: 'Invoices', sessionId: 's1', turn: 'idle', notesOnly: false, ...o.topic } : null), line: () => null, send: async (topicId: string, input: any) => { sent.push({ topicId, input }); return o.send ? o.send(topicId, input) : { clientId: input.clientId, state: 'queued' }; } },
   } as unknown as Ctx;
   const deps: Deps = {
     credential: async () => ({ token: TOKEN, account: 'acct', expiresAt: Date.now() + 1e7 }),
