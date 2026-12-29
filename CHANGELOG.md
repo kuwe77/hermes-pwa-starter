@@ -2,6 +2,10 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.7.1
+
+- The Category button above your chats is gone. Make a category from a chat's own options instead: hold it, or right-click it on a computer.
+
 ## 0.7.0
 
 - Chat with every bot directly. Each bot has its own chat, with no Telegram and nothing to set up.

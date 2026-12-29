@@ -58,8 +58,8 @@ test('Common Room: each row says bot or session, and shows the thing they can do
     assert.match(rowOf(out, 't:5'), /aria-label="Open Lesson\.pdf"/); assert.ok(!rowOf(out, 't:6').includes('Open Lesson'));
   });
 });
-test('Common Room: a new category can be made from the header, and a bot in the list opens its chat', () => {
-  const out = frame(room); assert.ok(out.indexOf('class="tabset"') > 0 && out.indexOf('class="tabset"') < out.indexOf('class="scroll"')); assert.ok(out.includes('aria-label="New category"'));
+test('Common Room: the header shows categories once there is one, and a bot in the list opens its chat', () => {
+  place('/'); assert.ok(!frame(room).includes('class="tabset"')); withState({ me: { settings: { categories: [{ id: 'w', name: 'Work' }] } } }, () => { const some = frame(room); assert.ok(some.includes('data-cat="w"') && !some.includes('New category'), 'a category is made from the options of a chat'); });
   withState({ topics: [...topics, topic('bot:quill', 'Quill', { kind: 'bot', bot: { id: 'quill', role: 'Writes', paused: false } })] }, () => { const list = frame(room); assert.ok(list.includes('href="/t/bot%3Aquill"') || list.includes('href="/t/bot:quill"')); assert.ok(!list.includes('href="/bots/quill"')); });
 });
 test('Common Room: a chat that works while something waits on you shows both', () => {

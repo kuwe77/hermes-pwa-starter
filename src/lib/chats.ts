@@ -36,7 +36,7 @@ export const leaveChat = (id: string) => { if (location.pathname === `/t/${E(id)
 
 export type Part = 'menu' | 'category' | 'rename' | 'delete';
 /** `at`: where the mouse was, or the button that was pressed. Without it the menu comes up from the bottom. */
-export type Asked = { chat: string; part: Part; at?: Spot } | { cat: string; at?: Spot } | { newCat: true; for?: string };
+export type Asked = { chat: string; part: Part; at?: Spot } | { cat: string; at?: Spot };
 export interface Spot { x: number; y: number; /** Opens from the right edge of a button. */ right?: boolean }
 export const useAsked = create<{ now: Asked | null; n: number }>(() => ({ now: null, n: 0 }));
 export const ask = (now: Asked | null) => useAsked.setState((s) => ({ now, n: s.n + 1 }));

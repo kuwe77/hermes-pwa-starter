@@ -17,7 +17,7 @@ import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { inCat, listed, openCat, useCats } from '../../lib/chats.ts';
-import { AddCat, CatFoot, CatKeys, MoreKey } from '../../ui/ChatMenu.tsx';
+import { CatFoot, CatKeys, MoreKey } from '../../ui/ChatMenu.tsx';
 import { LimitsKey } from '../../ui/Limits.tsx';
 import { UpdateBar } from '../../ui/UpdateBar.tsx';
 import { TheMac, usePlaces } from '../../screens/More.tsx';
@@ -85,7 +85,7 @@ function Session({ t, look, held, here, open }: { t: Topic; look: Look; held: Ca
 
 /** The list of everyone: bots and sessions together. */
 function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?: string; /** Beside the rail, which has the mark and the other keys. */ desk?: boolean }) {
-  const topics = useApp((s) => s.topics); const bots = useBots(); const look = useCast(); const { all } = useAsks(); const every = useApp((s) => s.open); const { now } = useCats(); const list = useRef<HTMLDivElement>(null); const top = () => list.current?.scrollTo({ top: 0, behavior: 'smooth' }); const [file, setFile] = useState<Filed | null>(null);
+  const topics = useApp((s) => s.topics); const bots = useBots(); const look = useCast(); const { all } = useAsks(); const every = useApp((s) => s.open); const { cats, now } = useCats(); const list = useRef<HTMLDivElement>(null); const top = () => list.current?.scrollTo({ top: 0, behavior: 'smooth' }); const [file, setFile] = useState<Filed | null>(null);
   const held = useMemo(() => { const m = new Map<string, Card[]>(); const known = new Set(topics?.map((t) => t.id)); for (const c of all) { const k = c.topicId && known.has(c.topicId) ? c.topicId : 'dm'; m.set(k, [...(m.get(k) ?? []), c]); } const pa = every?.filter((c) => c.source === 'pa') ?? []; const its = topics?.find((t) => t.kind === 'pa'); if (its && pa.length) m.set(its.id, pa); return m; }, [topics, all, every]);
   const busy = (t: Topic) => t.turn === 'working' || t.turn === 'queued'; const needs = (t: Topic) => (held.has(t.id) && t.kind !== 'pa') || t.turn === 'waiting';
   // What they pinned, then what waits on them, then what is moving, then the rest by when it last had something to say.
@@ -94,7 +94,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
   // Questions with no chat to sit in still get a row.
   const lost = topics && !topics.some((t) => t.id === 'dm') ? held.get('dm') ?? [] : [];
   return <section className="screen room-home">{desk ? <header className="bar" data-root=""><h1>Chats</h1><LimitsKey /><NewKey /></header> : <header className="bar" data-root=""><h1><Wing /><span>Hermes</span></h1><HomeKeys /></header>}
-    <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<div className="tallies"><p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p>{!desk && <LimitsKey />}</div><div className="tabs2"><div className="tabset" role="group" aria-label="Show"><button aria-pressed={!now} onClick={() => { openCat(''); top(); }}>All</button><CatKeys onPick={top} /></div><AddCat bare /></div></div>
+    <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<div className="tallies"><p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`].filter(Boolean).join(' · ') : ' '}</p>{!desk && <LimitsKey />}</div>{cats.length > 0 && <div className="tabset" role="group" aria-label="Show"><button aria-pressed={!now} onClick={() => { openCat(''); top(); }}>All</button><CatKeys onPick={top} /></div>}</div>
     <div className="scroll" ref={list}><div className="talk">{lost[0] && !now && <One look="hermes" mood="ask" seed="lost" name="Hermes" bot says={words(lost[0])}><Answer c={lost[0]} more={lost.length - 1} /></One>}
         {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t }) => <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic || (t.kind === 'pa' && path === '/pa')} />)}</nav> : lost[0] || now ? null : <FirstChat />}
         {topics && <CatFoot n={rows.length} />}{topics && !now && <PutAway n={rows.length} />}</div></div><UpdateBar />{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;

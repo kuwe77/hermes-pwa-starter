@@ -55,7 +55,7 @@ function Options({ t, part: first, at, onClose }: { t: Topic; part: Part; at?: S
   if (part === 'delete') return <Confirm text={out.text} yes={out.yes} danger onClose={onClose} onYes={() => void remove(t)} />;
   const back = first === 'menu' && <button type="button" className="optback" onClick={() => setPart(part === 'new' && cats.length ? 'category' : 'menu')}><ChevronLeft size={18} />{part === 'rename' ? 'Rename' : part === 'new' ? 'New category' : 'Category'}</button>;
   if (part === 'rename') return <Frame at={at} title={first === 'menu' ? t.name : 'Rename'} onClose={onClose}>{back}<Naming label="Name in this app" start={t.name} yes="Save" onSave={async (name) => { if (await change(t.id, { name })) onClose(); }} /></Frame>;
-  if (part === 'new' || (part === 'category' && !cats.length)) return <Frame at={at} title={first === 'menu' ? t.name : 'New category'} onClose={onClose}>{back}<Naming label="Category name" yes={`Create and add ${t.name}`} onSave={async (name) => { const c = await make(name); if (c) { known(c); into(c); } }} /></Frame>;
+  if (part === 'new' || (part === 'category' && !cats.length)) return <Frame at={at} title={first === 'menu' ? t.name : 'New category'} onClose={onClose}>{back}<Naming label="Category name" yes="Create" onSave={async (name) => { const c = await make(name); if (c) { known(c); into(c); } }} /></Frame>;
   if (part === 'category') return <Frame at={at} title={first === 'menu' ? t.name : 'Category'} onClose={onClose}>{back}<Menu label="Category">{cats.map((c) => <button key={c.id} type="button" role="menuitemradio" aria-checked={c.id === t.category} className="row" onClick={() => into(c.id === t.category ? null : c)}><Folder size={20} strokeWidth={1.9} /><span className="mid clip">{c.name}</span>{c.id === t.category && <Check size={19} color="var(--accent-ink)" />}</button>)}<Opt icon={Plus} on={() => setPart('new')}>New category</Opt>{mine && <Opt icon={FolderPlus} on={() => into(null)}>{`Take out of ${mine.name}`}</Opt>}</Menu></Frame>;
   return <Frame at={at} title={t.name} onClose={onClose}><Menu label={`Options for ${t.name}`}>
     <Opt icon={t.pinned ? PinOff : Pin} on={did(() => change(t.id, { pinned: !t.pinned }))}>{t.pinned ? 'Unpin' : 'Pin to top'}</Opt>
@@ -83,15 +83,10 @@ function CatOptions({ cat, at, onClose }: { cat: Category; at?: Spot; onClose: (
   if (part === 'rename') return <Frame at={at} title="Rename category" onClose={onClose}><Naming label="Category name" start={cat.name} yes="Save" onSave={async (name) => { if (await attempt(api(`/api/categories/${E(cat.id)}`, { method: 'PATCH', json: { name } }))) onClose(); }} /></Frame>;
   return <Frame at={at} title={cat.name} onClose={onClose}><Menu label={`Options for ${cat.name}`}><Opt icon={ListChecks} on={() => setPart('choose')}>Choose chats</Opt><Opt icon={Pencil} on={() => setPart('rename')}>Rename</Opt>{i > 0 && <Opt icon={ArrowLeft} on={() => move(i - 1)}>Move left</Opt>}{i < cats.length - 1 && <Opt icon={ArrowRight} on={() => move(i + 1)}>Move right</Opt>}<Opt icon={Trash2} bad on={() => setPart('delete')}>Delete category</Opt></Menu></Frame>;
 }
-/** A name first, then straight on to what goes in it. */
-function NewCat({ onClose }: { onClose: () => void }) {
-  const [made, setMade] = useState<Category | null>(null); if (made) return <Choose cat={made} onClose={onClose} />;
-  return <Sheet title="New category" onClose={onClose}><Naming label="Category name" yes="Next" onSave={async (name) => { const c = await make(name); if (c) { known(c); openCat(c.id); setMade(c); } }} /><p className="sm muted" style={{ marginTop: 12 }}>Then choose the chats and bots that go in it.</p></Sheet>;
-}
 /** Everything that can be asked about a chat or a category, wherever its row stands. One for the whole app. */
 export function ChatMenu() {
   useEffect(() => watchHolds(), []); const { now, n } = useAsked(); const topics = useApp((s) => s.topics); const { cats } = useCats(); const close = () => ask(null); if (!now) return null;
-  if ('newCat' in now) return <NewCat key={n} onClose={close} />; if ('cat' in now) { const c = cats.find((x) => x.id === now.cat); return c ? <CatOptions key={n} cat={c} at={now.at} onClose={close} /> : null; }
+  if ('cat' in now) { const c = cats.find((x) => x.id === now.cat); return c ? <CatOptions key={n} cat={c} at={now.at} onClose={close} /> : null; }
   const t = topics?.find((x) => x.id === now.chat); return t ? <Options key={n} t={t} part={now.part} at={now.at} onClose={close} /> : null;
 }
 
@@ -101,9 +96,8 @@ export function CatKeys({ cls, onPick, off }: { cls?: string; onPick?: () => voi
   useEffect(() => { const b = mine.current; const row = b?.parentElement; if (!b || !row || row.scrollWidth <= row.clientWidth) return; const r = row.getBoundingClientRect(); const x = b.getBoundingClientRect(); if (x.left < r.left || x.right > r.right) row.scrollTo({ left: row.scrollLeft + x.left - r.left - (r.width - x.width) / 2, behavior: 'smooth' }); }, [on1, cats.length]);
   return <>{cats.map((c) => { const n = fresh(c.id); const on = on1 === c.id; return <button key={c.id} ref={on ? mine : undefined} type="button" className={cls} data-cat={c.id} aria-pressed={on} aria-label={n ? `${c.name}, ${n} with something new` : undefined} onClick={() => { openCat(c.id); onPick?.(); }}>{c.name}{n > 0 && <span className="unread" aria-hidden="true">{n}</span>}</button>; })}</>;
 }
-export const AddCat = ({ bare }: { bare?: boolean }) => { const { cats } = useCats(); return <button type="button" className={bare ? 'addcat' : 'chip'} data-words={!cats.length || undefined} aria-label="New category" title="New category" onClick={() => ask({ newCat: true })}><Plus size={bare && cats.length ? 20 : 17} />{!cats.length && 'Category'}</button>; };
 /** All, then every category, then a new one. */
-export const Cats = () => { const { now } = useCats(); return <div className="chips cats" role="group" aria-label="Categories"><button type="button" className="chip" aria-pressed={!now} onClick={() => openCat('')}>All</button><CatKeys cls="chip" /><AddCat /></div>; };
+export const Cats = () => { const { cats, now } = useCats(); return cats.length > 0 && <div className="chips cats" role="group" aria-label="Categories"><button type="button" className="chip" aria-pressed={!now} onClick={() => openCat('')}>All</button><CatKeys cls="chip" /></div>; };
 /** Under a category's chats, or in place of them while it is empty. */
 export function CatFoot({ n }: { n: number }) {
   const { now } = useCats(); const [pick, setPick] = useState(false); if (!now) return null;
