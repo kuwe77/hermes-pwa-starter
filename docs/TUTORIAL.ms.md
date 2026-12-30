@@ -118,7 +118,7 @@ Nak tambah phone lain, tablet atau laptop? Pasang Tailscale dekat situ guna akau
 | "Hermes is too old" | App ni perlukan Hermes 1.0 atau lebih baru. Hantar ni kepada Hermes di Telegram: "Jalankan `hermes update`, restart gateway, lepas tu jalankan `npm run plugin` dan `npm run app:install` dalam folder Hermes PWA." Jangan tukar ke Hermes yang lebih lama. Kalau dia kata dah versi terbaru, tanya sama ada salinan Hermes yang lama yang tengah jalan. |
 | "Hermes is restarting" tak hilang | App okay, tapi tak dapat hubungi Hermes. Hantar mesej kepada Hermes di Telegram. Kalau dia jawab, suruh dia tengok `.hermes-pwa/logs/app.log` dan jalankan `npm run app:install` semula. Kalau dia tak jawab, Hermes memang tengah mati: restart komputer tempat dia jalan. |
 | Tak dapat notifikasi | Dekat iPhone, notifikasi cuma jalan dari app di Home Screen. Dalam More, Settings, tekan Test di bahagian Notifications. |
-| Nama topik jadi "Topic 12" | Isi nama dalam `topics` di tetapan app, atau tukar nama dalam app. |
+| Nama topik jadi "Topic 12" | Update app, lepas tu hantar satu mesej dalam topik tu: app akan ambil nama topik dari Telegram. Sementara tu app guna tajuk yang Hermes bagi. Boleh juga tukar nama dalam app. |
 | Tak boleh buat call | Call guna sign-in ChatGPT dalam Hermes kau. Sign in di situ dulu. |
 
 Tetapan ada di `.hermes-pwa/config.json` dalam home folder kau, dan log ada di `.hermes-pwa/logs/app.log`.

@@ -2,6 +2,11 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.4
+
+- Chats from a Telegram group now have real names. Before, a topic you had not named in the settings was called "Topic 4400". The app now shows the title Hermes gave the chat, and changes to the topic's own name from Telegram after the next message you send there in Telegram.
+- A name you gave a chat yourself stays as it is.
+
 ## 0.8.3
 
 - A download on an iPhone now shows how far it is, on the button or in a notice. When a long video is ready, one tap saves it. Before, nothing showed that it was coming.

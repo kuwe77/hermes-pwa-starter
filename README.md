@@ -180,7 +180,7 @@ Then, on any system:
 npm run setup
 ```
 
-That writes `.hermes-pwa/config.json` in your home folder from what is on the computer. Open it and add your name and your topic names. Check that `userId` is your own Telegram id, because only that person can ask for the address and a sign-in code. If several people have a direct chat with your Hermes, `userId` is left empty for you to fill in. If other people use this computer too, set `tailscaleSignIn` to `false` (see [Keep it safe](#keep-it-safe)). Then:
+That writes `.hermes-pwa/config.json` in your home folder from what is on the computer. Open it and add your name. Topics take their names from Telegram and Hermes by themselves; add one under `topics` only to call it something else. Check that `userId` is your own Telegram id, because only that person can ask for the address and a sign-in code. If several people have a direct chat with your Hermes, `userId` is left empty for you to fill in. If other people use this computer too, set `tailscaleSignIn` to `false` (see [Keep it safe](#keep-it-safe)). Then:
 
 ```bash
 npm run app:install

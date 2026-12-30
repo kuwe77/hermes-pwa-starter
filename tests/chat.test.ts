@@ -360,3 +360,8 @@ test('a reply goes out with what it answers, shows it before and after Hermes ha
   ev('message.start', 's61'); says['session.steer s61'] = () => ({}); await J('/api/topics/t:61/steer', { text: 'and in BM', re }); assert.match(calls.findLast(([c]) => c === 'session.steer')![1].text, /^\[Replying to an earlier.*"\]\n\nand in BM$/s);
   await J('/api/topics/t:62', { notesOnly: true }, 'PATCH'); await J('/api/topics/t:62/send', { text: 'keep this', clientId: randomUUID(), re }); const [n] = (await line(62)).items; assert.equal(n.type === 'message' && n.message.re!.who, 'Post to answer'); assert.deepEqual(sentTo('s62'), []);
 });
+
+test('a topic is called by the title Hermes gives its chat, as soon as it is there, and a name given in the app still wins', async () => {
+  assert.equal(topic(44).name, 'Topic 44'); h.prepare('UPDATE sessions SET title=? WHERE id=?').run('Trip to Penang', 's44'); ctx.topics.touch('t:44'); await until('the new name', () => topic(44).name === 'Trip to Penang');
+  await J('/api/topics/t%3A44', { name: 'Holiday' }, 'PATCH'); assert.equal(topic(44).name, 'Holiday');
+});

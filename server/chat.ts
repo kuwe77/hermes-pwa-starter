@@ -15,6 +15,7 @@ import { BOT_CHAT, botChat, botDb, countSince, laneSessions, lastRow, page, part
 import { homeOf, whoIs } from './bots.ts';
 import { createGroups, isGroup } from './groups.ts';
 import { watchAnswers } from './hermes/answered.ts';
+import { topicNames } from './hermes/names.ts';
 import { cleanAssistant, preview, typed } from './hermes/clean.ts';
 import type { GwEvent } from './hermes/link.ts';
 import { changer, GatewayLink, RpcError } from './hermes/link.ts';
@@ -59,8 +60,11 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const toTurn = (id: string): LiveTurn => { const t = turnOf(id); return { topicId: id, state: t.state, startedAt: t.startedAt, draft: t.draft, steps: t.steps, note: t.note, plan: t.plan, ...(t.group ? { group: t.group } : {}) }; };
   const emitTurn = (id: string) => { bus.emit({ type: 'turn', turn: toTurn(id) }); touch(id); };
 
-  /** Topic names come from config.json; a name given in the app wins. */
-  const roster = () => new Map(Object.entries(TOPIC_NAMES).map(([k, name]) => [k, { name, color: PALETTE[Number(k) % PALETTE.length] }]));
+  /** A name given in the app wins, then config.json, then what Telegram or Hermes calls the topic (hermes/names.ts). */
+  let theirNames = new Map<string, string>();
+  /** True when one of them changed: a new chat gets its title a moment after the first answer. */
+  const renamed = () => { const now = topicNames(routes()); const same = now.size === theirNames.size && [...now].every(([k, v]) => theirNames.get(k) === v); theirNames = now; return !same; };
+  const topicName = (thread: string) => TOPIC_NAMES[thread] || theirNames.get(thread) || `Topic ${thread}`;
 
   // ---- the other bots ------------------------------------------------------
   /** Each bot has one chat of its own here, over its own line to Hermes. Telegram has no part in it, and there is nothing to set up. */
@@ -186,7 +190,6 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   const newestFile = db.prepare("SELECT id,name,kind,mime,at FROM files WHERE topic_id=? AND origin<>'you' AND url IS NULL AND stored_path IS NOT NULL ORDER BY at DESC, rowid DESC LIMIT 1");
   const latestFile = (topicId: string) => { const f = newestFile.get(topicId) as NonNullable<Topic['file']> | undefined; return f ? { ...f } : null; };
   function describe(list: Pick<Lane, 'topicId' | 'sessionId' | 'model'>[]): Topic[] {
-    const names = roster();
     const prefs = new Map((db.prepare('SELECT * FROM topic_prefs').all() as any[]).map((p) => [p.topic_id, p]));
     const appNames = new Map((db.prepare('SELECT session_id,name FROM app_topics').all() as any[]).map((p) => [`app:${p.session_id}`, p.name]));
     const open = ctx.cards.open(); const paId = paStore(db).get().topic;
@@ -195,7 +198,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
       const thread = l.topicId.startsWith('t:') ? l.topicId.slice(2) : null;
       const mate = l.topicId.startsWith('bot:') ? mates.find((m) => `bot:${m.id}` === l.topicId) : null;
       const group = isGroup(l.topicId) ? groups.about(l.topicId) : null;
-      const base = group ? { name: group.name, color: PALETTE[[...l.topicId].reduce((n, x) => n + x.charCodeAt(0), 0) % 8] } : mate ? { name: mate.name, color: mate.accent } : thread ? names.get(thread) ?? { name: `Topic ${thread}`, color: PALETTE[Number(thread) % 8] } : l.topicId === 'dm' ? { name: ASSISTANT, color: '#0f766e' } : { name: appNames.get(l.topicId) ?? 'New chat', color: PALETTE[l.sessionId.charCodeAt(8) % 8] };
+      const base = group ? { name: group.name, color: PALETTE[[...l.topicId].reduce((n, x) => n + x.charCodeAt(0), 0) % 8] } : mate ? { name: mate.name, color: mate.accent } : thread ? { name: topicName(thread), color: PALETTE[Number(thread) % 8] } : l.topicId === 'dm' ? { name: ASSISTANT, color: '#0f766e' } : { name: appNames.get(l.topicId) ?? 'New chat', color: PALETTE[l.sessionId.charCodeAt(8) % 8] };
       const p = prefs.get(l.topicId);
       let c = lastCache.get(l.topicId);
       if (!c || c.sid !== l.sessionId) { c = { sid: l.sessionId, ...newest(l.topicId, l.sessionId, Math.max(p?.read_at ?? 0, unreadFrom)) }; lastCache.set(l.topicId, c); }
@@ -205,7 +208,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.last?.at ?? 0) - (a.last?.at ?? 0));
   }
   function rebuild() {
-    try { syncLanes(); } catch (e) { console.error('[chat] routes', (e as Error).message); return; }
+    try { syncLanes(); renamed(); } catch (e) { console.error('[chat] routes', (e as Error).message); return; }
     cached = describe([...lanes.values(), ...groups.ids().map((topicId) => ({ topicId, sessionId: '', model: null }))]);
     bus.emit({ type: 'topics', topics: cached });
   }
@@ -373,7 +376,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
   function checkRoutes() {
     routeTimer ??= setTimeout(() => {
       routeTimer = null;
-      try { if (syncLanes()) rebuild(); } catch (e) { console.error('[chat] routes', (e as Error).message); return; }
+      try { const moved = syncLanes(); if (renamed() || moved) rebuild(); } catch (e) { console.error('[chat] routes', (e as Error).message); return; }
       if ([...lanes.values()].some((l) => l.owner && !l.subscribed && l.retryAt <= Date.now() && lineTo(l)?.state === 'live')) void subscribeAll();
     }, 1500);
   }

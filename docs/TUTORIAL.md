@@ -118,7 +118,7 @@ Do you want to add another phone, a tablet or a laptop? Put Tailscale on it with
 | "Hermes is too old" | This app needs Hermes 1.0 or newer. Send this to your Hermes in Telegram: "Run `hermes update`, restart the gateway, then run `npm run plugin` and `npm run app:install` in the Hermes PWA folder." Do not go back to an older Hermes. If it says it is up to date already, ask it whether an older copy of Hermes is the one that runs. |
 | "Hermes is restarting" does not go away | The app is fine but cannot reach Hermes. Send Hermes a message in Telegram. If it answers, ask it to look at `.hermes-pwa/logs/app.log` and to run `npm run app:install` again. If it does not answer, Hermes itself is off: restart the computer it runs on. |
 | No notifications | On iPhone they only work from the Home Screen app. In More, Settings, tap Test under Notifications. |
-| Topics are called "Topic 12" | Add names under `topics` in the app's settings, or rename them in the app. |
+| Topics are called "Topic 12" | Update the app, then send one message in the topic: the app takes the name Telegram gives it. Until then it shows the title Hermes gave the chat. You can also rename it in the app. |
 | Calls are not available | Calls use the ChatGPT sign-in of your Hermes. Sign in there first. |
 
 The settings are in `.hermes-pwa/config.json` in your home folder, and the log is in `.hermes-pwa/logs/app.log`.

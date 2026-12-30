@@ -4,7 +4,8 @@ It sends its owner the app's address, and a sign-in code when they need one, in 
 ask in their own words (a tool the assistant calls), or with /pwa and /pwa code, which work without the AI.
 It also tells the assistant what the app can draw (tables, Mermaid diagrams, small charts), and answers a health check.
 While its owner has the PA page on, it is the half of it that lives in Hermes (pa.py): it takes the suggestions, and keeps a PA look to reading.
-It changes nothing in Hermes. It writes only in the app's own data folder: a code's fingerprint, and the PA's suggestions.
+It also notes what the topics of the app's own Telegram group are called, because Hermes itself keeps only their numbers.
+It changes nothing in Hermes. It writes only in the app's own data folder: a code's fingerprint, the PA's suggestions, and those names.
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from types import SimpleNamespace
 from . import pa as assistant
 
 NAME = "hermes-pwa"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # One constant string: Hermes stores it with the message, so an unchanged line never breaks the prompt cache.
 RENDER_NOTE = (
@@ -155,6 +156,46 @@ def sign_in(source, data: Path, owner: str, want_code: bool = False) -> str:
     )
 
 
+def topic_name(message) -> str:
+    """The name of the topic a Telegram message was written in. Telegram hangs the note "topic created" on every message there that answers no other."""
+    for m in (message, getattr(message, "reply_to_message", None)):
+        for note in ("forum_topic_edited", "forum_topic_created"):
+            name = getattr(getattr(m, note, None), "name", None)
+            if isinstance(name, str) and name.strip():
+                return name.strip()[:128]
+    return ""
+
+
+def note_topics(data: Path):
+    """Keeps topic-names.json in the app's data folder: {group: {topic number: name}}, for the app's own group only."""
+    known: dict = {}
+
+    def noted(event=None, **_):
+        # Nothing here may ever hold a message up, or decide about it: it only looks.
+        with contextlib.suppress(Exception):
+            source = event.source
+            platform = getattr(source, "platform", "")
+            chat, thread = str(getattr(source, "chat_id", "") or ""), str(getattr(source, "thread_id", "") or "")
+            if not thread or str(getattr(platform, "value", platform)) != "telegram":
+                return None
+            name = topic_name(getattr(event, "raw_message", None))
+            if not name or known.get((chat, thread)) == name:
+                return None
+            config = json.loads((data / "config.json").read_text(encoding="utf-8"))
+            if chat != str((config.get("telegram") or {}).get("groupId") or ""):
+                return None
+            file = data / "topic-names.json"
+            names = json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
+            if (names.get(chat) or {}).get(thread) != name:
+                half = data / f"topic-names.{os.getpid()}.tmp"
+                half.write_text(json.dumps({chat: {**(names.get(chat) or {}), thread: name}}, ensure_ascii=False), encoding="utf-8")
+                os.replace(half, file)
+            known[(chat, thread)] = name
+        return None
+
+    return noted
+
+
 def register(ctx):
     owner = str(ctx.get_config("owner_id", default="") or "")
     note = Path(__file__).with_name("data_dir.txt")  # Written by `npm run plugin` when the app keeps its data somewhere else.
@@ -195,5 +236,6 @@ def register(ctx):
         ctx.register_tool(**kit)
     ctx.register_rpc("health", health)
     assistant.register(ctx, data)
+    ctx.register_hook("pre_gateway_dispatch", note_topics(data))
     if ctx.get_config("render_note", default=True) is not False:
         ctx.register_hook("pre_llm_call", render_note)
