@@ -213,7 +213,8 @@ export interface MarketPlugin extends MarketItem { version: string; sha: string;
 /** Something slow being done to a plugin. It stays until they have read how it ended. `ask` means it wants permission first; `unsure` means Hermes never said how it ended. */
 export interface PluginJob { id: number; name: string; title: string; what: 'add' | 'update' | 'on'; state: 'busy' | 'done' | 'failed' | 'ask' | 'unsure'; text: string; more: string[]; /** It worked, but something is left for them to do. */ warn: boolean }
 
-export type LinkState = 'live' | 'connecting' | 'down';
+/** `old`: Hermes answers, but it is from before the version this app needs, so waiting does not help. */
+export type LinkState = 'live' | 'connecting' | 'down' | 'old';
 
 /** Server-sent events on /api/live. Every frame is one of these. */
 export type LiveEvent =

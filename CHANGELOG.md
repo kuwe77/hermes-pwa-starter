@@ -2,6 +2,10 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.2
+
+- If your Hermes is too old for this app, the app now says so. Before, it said that Hermes was restarting, for as long as you waited.
+
 ## 0.8.1
 
 - A group is called a group in the list of chats in the Common Room design. It said Session.

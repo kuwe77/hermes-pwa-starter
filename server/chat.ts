@@ -536,7 +536,7 @@ export function createChat(app: Hono<Env>, ctx: Omit<Ctx, 'topics'>, call = (bot
     },
     start() {
       rebuild();
-      gw.on('state', (link) => bus.emit({ type: 'link', link }));
+      gw.on('state', (link) => { if (link === 'old') console.error('[chat] this Hermes is too old for the app, which needs 1.0 or newer. Run: hermes update'); bus.emit({ type: 'link', link }); });
       wire(gw); groups.start(); setInterval(() => void roll(), 60_000).unref();
       bus.on((e) => { const id = e.type === 'card' ? e.card.topicId : e.type === 'event' ? e.event.topicId : null; if (id) touch(id); });
       setInterval(() => answers.soon(), 60_000).unref(); answers.soon();

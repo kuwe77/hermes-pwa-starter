@@ -7,6 +7,8 @@ export class RpcError extends Error {
   code: number; reason: string; data: any;
   constructor(e: any) { super(e?.message || 'rpc error'); this.code = e?.code ?? 0; this.reason = e?.data?.reason || e?.message || ''; this.data = e?.data; }
 }
+/** Hermes learned to hand out session tickets in 0.22.1. One from before that says it does not know the word. */
+const tooOld = (e: unknown) => /^unknown verb: .session-ticket./.test((e as Error)?.message ?? '');
 export interface GwEvent { type: string; session_id: string; payload: any; seq?: number; execution_generation?: number; admission_id?: string }
 
 /** One socket to the Hermes gateway, for the main bot or for the one named. Emits `event`, `request`, `up`, `down`. */
@@ -42,17 +44,17 @@ export class GatewayLink extends EventEmitter {
       this.set('live');
       this.emit('up');
     } catch (e) {
-      const ws = this.ws; this.dropped(); this.emit('fault', e);
+      const ws = this.ws; this.dropped(tooOld(e)); this.emit('fault', e);
       try { ws?.close(); } catch {}
     }
   }
   private redial: NodeJS.Timeout | null = null;
-  private dropped() {
+  private dropped(old = false) {
     for (const w of this.waiting.values()) { clearTimeout(w.t); w.no(new Error('Hermes disconnected. The result is unknown.')); }
     this.waiting.clear();
     this.ws = null;
     if (this.stopped || this.redial) return;
-    this.set(this.retry < 2 ? 'connecting' : 'down');
+    this.set(old ? 'old' : this.retry < 2 ? 'connecting' : 'down');
     this.emit('down');
     const wait = Math.min(15_000, 500 * 2 ** this.retry++);
     this.redial = setTimeout(() => { this.redial = null; void this.dial(); }, wait);

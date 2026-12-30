@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { WifiOff } from 'lucide-react';
+import { CircleAlert, WifiOff } from 'lucide-react';
 import { api, ApiFail, whenSignedOut } from './lib/api.ts';
 import { startDesign, usePart } from './lib/design.ts';
 import { forgetStays, hold } from './lib/place.ts';
@@ -55,7 +55,7 @@ export function App() {
   const In = D.Inbox ?? Inbox; const Day = D.Today ?? Today; const Rest = D.More ?? More;
   const page = () => { switch (seg[0]) { case 'inbox': return <In />; case 'today': return <Day />; case 'files': return <Files key={url} />; case 'more': return <Rest />; case 'crons': return seg[1] ? <CronPage key={seg[1]} id={seg[1]} /> : <Crons />; case 'bots': return seg[1] ? <BotPage key={seg[1]} id={seg[1]} /> : <Bots />; case 'events': return <Events />; case 'pa': return <Pa />; case 'usage': return <Usage />; case 'settings': return <Settings />; case 'vault': return <Vault />; case 'update': return <Update />; case 'plugins': case 'marketplace': return <Plugins shop={seg[0] === 'marketplace'} />; case 'search': return <Search key={url} />; case 'archive': return <Past key={url} sid={seg[1]} />; case 'share': return <Share />; case 'call': return topics ? <Screen bar={<Bar title="Call" parent="/" />}><FirstChat mark /></Screen> : null; default: return null; } };
   const named = topics?.find((t) => t.id === topic)?.name ?? NAMES[seg[0]] ?? '';
-  const lost = linkState === 'down' || (linkState === 'offline' && !updating);
-  const banner = lost ? <div className="offline" role="status"><WifiOff size={18} />{linkState === 'offline' ? 'Computer out of reach. This may be old.' : 'Hermes is restarting. Messages wait.'}</div> : fresh ? <button className="offline" data-c="new" onClick={() => void fetchShell().finally(restart)}>The app was updated. Tap to open the new one.</button> : null;
+  const old = linkState === 'old'; const lost = old || linkState === 'down' || (linkState === 'offline' && !updating);
+  const banner = lost ? <div className="offline" role="status">{old ? <CircleAlert size={18} /> : <WifiOff size={18} />}{old ? 'Hermes is too old. Update it.' : linkState === 'offline' ? 'Computer out of reach. This may be old.' : 'Hermes is restarting. Messages wait.'}</div> : fresh ? <button className="offline" data-c="new" onClick={() => void fetchShell().finally(restart)}>The app was updated. Tap to open the new one.</button> : null;
   return <><D.Frame key={D.id} path={path} topic={topic} view={view} wide={wide} banner={banner} bare={!!(topic || seg[0] === 'archive') && !wide} waiting={waiting} chat={topic ? <Chat key={topic} id={topic} /> : null} page={path === '/' || topic ? null : page()} />{wide && <Desk name={named} waiting={waiting} />}<ChatMenu /><Toasts /></>;
 }
