@@ -1,38 +1,51 @@
 import { useEffect } from 'react';
 import type { MediaItem } from '../../shared/types.ts';
 import { api } from './api.ts';
+import { dropLoad, loadOf, putLoad } from './far.ts';
 import { attempt, toast, useApp } from './store.ts';
 
 export interface Piece { id: string; name: string; mime: string; kind: string }
 const raw = (id: string) => `/api/files/${id}/raw`;
 /** iPhone and iPad; an iPad says it is a Mac. */
 export const applePhone = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const inHand = new Map<string, Promise<File>>();
+const inHand = new Map<string, Promise<File>>(); /** How much of each has come in. */ const came = new Map<string, { got: number; all: number }>(); const hear = new Set<() => void>();
 function read(f: Piece) {
   const had = inHand.get(f.id); if (had) return had;
-  const p = fetch(raw(f.id)).then(async (r) => { if (!r.ok) throw new Error('That file did not come through. Try again.'); const b = await r.blob(); return new File([b], f.name, { type: f.mime || b.type }); }, () => { throw new Error('No connection. Try again.'); });
-  inHand.set(f.id, p); p.catch(() => inHand.delete(f.id)); return p;
+  const p = fetch(raw(f.id)).then(async (r) => { if (!r.ok) throw new Error('That file did not come through. Try again.'); return new File(await take(r, f.id), f.name, { type: f.mime || r.headers.get('content-type') || '' }); }, () => { throw new Error('No connection. Try again.'); });
+  inHand.set(f.id, p); p.catch(() => inHand.delete(f.id)).finally(() => came.delete(f.id)); return p;
 }
+/** Read bit by bit, so it can say how far it is. The bits are handed to the browser every 4 MB, so a long video does not fill the page's own memory. */
+async function take(r: Response, id: string): Promise<Blob[]> {
+  if (!r.body) return [await r.blob()]; const at = { got: 0, all: Number(r.headers.get('content-length')) || NaN }; came.set(id, at); const from = r.body.getReader(); const out: Blob[] = []; let some: Uint8Array<ArrayBuffer>[] = []; let n = 0; const pack = () => { if (n) out.push(new Blob(some)); some = []; n = 0; };
+  for (;;) { const { done, value } = await from.read(); if (done) break; some.push(value); n += value.length; at.got += value.length; if (n > 4e6) pack(); hear.forEach((f) => f()); } pack(); return out;
+}
+/** All of them together, by size. One that is here already no longer counts. */
+function far(files: Piece[]) { let got = 0; let all = 0; for (const f of files) { const c = came.get(f.id); if (c) { got += c.got; all += c.all; } } return all ? Math.min(1, got / all) : NaN; }
 /** An iPhone only lets a page save right after a tap, so the picture on show is fetched before anyone asks. Let go of when it is off screen. */
 export function useInHand(f?: Piece | null) { const id = f?.kind === 'image' ? f.id : null; useEffect(() => { if (!id || !applePhone()) return; void read(f!).catch(() => {}); return () => { inHand.delete(id); }; }, [id]); }
 
+/** How long one that is ready is kept for that tap. */
+const WAITS = 180_000; const waits = new Map<string, ReturnType<typeof setTimeout>>();
 /** Saves to the device. True once it is out of our hands, also when they changed their mind.
  *  On an iPhone a download link swaps the whole app for a file page with no way back, so there it goes through the small save sheet, which stays on top of the app. */
 export async function download(files: Piece[]): Promise<boolean> {
+  const many = files.length > 1 ? `${files.length} files` : files[0]?.name ?? ''; const of = files.map((f) => f.id).join();
   if (!applePhone()) {
     for (const [i, f] of files.entries()) { if (i) await new Promise((r) => setTimeout(r, 300)); const a = document.createElement('a'); a.href = `${raw(f.id)}?download=1`; a.download = f.name; document.body.append(a); a.click(); a.remove(); }
-    return true;
+    toast(`Downloading ${many}`); return true;
   }
-  const slow = setTimeout(() => toast('Getting it ready'), 500);
+  const was = loadOf(of); if (was && !was.ready) return false; // it is on its way
+  // What is here at once needs no words. After that the button, or a notice when the button is gone, says how far it is.
+  const go = () => void download(files); let last = -1; const say = () => { const n = far(files); const step = Math.floor(n * 100); if (step === last) return; last = step; putLoad(of, { name: many, n, go }); }; const slow = setTimeout(() => { say(); hear.add(say); }, 250); const done = () => { clearTimeout(slow); hear.delete(say); dropLoad(of); }; if (was) dropLoad(of); clearTimeout(waits.get(of)); waits.delete(of);
   try {
-    const got = await Promise.all(files.map(read)); clearTimeout(slow);
+    const got = await Promise.all(files.map(read)); done();
     if (!navigator.canShare?.({ files: got })) { toast('This phone cannot save this kind of file.', true); return false; }
     // Files only: with a title or text beside them the sheet has no Save Image.
     await navigator.share({ files: got }); if (files.length > 1 || files[0]?.kind !== 'image') for (const f of files) inHand.delete(f.id); return true;
   } catch (e) {
-    clearTimeout(slow); const n = (e as Error).name; if (n === 'AbortError') return true;
+    done(); const n = (e as Error).name; if (n === 'AbortError') return true;
     // The fetch took longer than the tap counts for. It is here now, so the next tap works at once.
-    if (n === 'NotAllowedError') toast('It is ready. Press Download again.'); else toast((e as Error).message || 'Could not save it. Try again.', true);
+    if (n === 'NotAllowedError') { putLoad(of, { name: many, n: 1, ready: true, go }); waits.set(of, setTimeout(() => { waits.delete(of); dropLoad(of); for (const f of files) if (f.kind !== 'image') inHand.delete(f.id); }, WAITS)); } else toast((e as Error).message || 'Could not save it. Try again.', true);
     return false;
   }
 }

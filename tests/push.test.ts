@@ -156,10 +156,10 @@ test('an alert shows escaped text as it was written', async (t) => {
 });
 
 /** Runs the real service worker file against a stand-in for its global scope. */
-function worker(shown: { tag: string }[]) {
+function worker(shown: { tag: string }[], caches: object = {}, fetch: () => unknown = () => {}) {
   const on: Record<string, (e: any) => void> = {}; const out: any[] = []; const open = shown.map((n) => ({ ...n, close() { open.splice(open.indexOf(this), 1); } }));
   const self = { addEventListener: (k: string, f: any) => { on[k] = f; }, navigator: { setAppBadge: async () => {}, clearAppBadge: async () => {} }, registration: { getNotifications: async () => [...open], showNotification: async (title: string, o: any) => { out.push([title, o.tag]); } } };
-  new Function('self', 'location', 'caches', 'fetch', fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'))(self, { origin: 'https://x' }, {}, () => {});
+  new Function('self', 'location', 'caches', 'fetch', fs.readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'))(self, { origin: 'https://x' }, caches, fetch);
   return { tags: () => open.map((n) => n.tag), out, push: async (e: object) => { let p: any; on.push({ ...e, waitUntil: (x: any) => { p = x; } }); await p; } };
 }
 test('the service worker clears the earlier alert, and leaves showing it to Safari', async () => {
@@ -169,6 +169,11 @@ test('the service worker clears the earlier alert, and leaves showing it to Safa
   const b = worker([{ tag: 'card:a' }, { tag: 'cards' }, { tag: 'reports' }]);
   await b.push({ data: { json: () => ({ title: '3 things need you', tag: 'cards', url: '/inbox', badge: 3 }) } });
   assert.deepEqual(b.tags(), ['reports']); assert.deepEqual(b.out, [['3 things need you', 'cards']]);
+});
+
+test('a slow connection does not hold up an alert, or the next one would come beside it', async () => {
+  const w = worker([], { has: async () => true }, () => new Promise(() => {})); const at = performance.now();
+  await w.push({ data: null, notification: { tag: 'reply:dm', navigate: 'https://x/t/dm' } }); assert.ok(performance.now() - at < 3000);
 });
 
 test('a snoozed card waits, then alerts, and settling a snoozed one stops it', async (t) => {
@@ -246,6 +251,15 @@ test('410 marks a subscription dead; other failures retry twice and never throw'
   x.answer(() => 0); assert.equal(await x.push.notify({ title: 'a', body: 'b', url: '/', tag: 't' }), 0);
   x.answer(() => 201); await x.run(MIN); const row = x.db.prepare('SELECT last_error e, last_ok_at o FROM push_subs WHERE dead_at IS NULL').get() as any;
   assert.equal(row.e, null); assert.ok(row.o);
+});
+
+test('an alert the phone already has is not sent again, even when the push service seemed not to answer', async (t) => {
+  const x = setup(t); let tries = 0; x.answer(() => { tries++; return 0; }); const app = new Hono<Env>();
+  app.use('*', async (c, next) => { c.set('device', { id: 'phone', name: 'phone' } as Device); await next(); }); x.push.register(app);
+  const got = (tag: string) => app.request('/api/push/arrived', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag, showing: [] }) });
+  await got('reply:dm'); await x.run(5000); // an earlier one with the same name does not count
+  await x.push.notify({ title: 'a', body: 'b', url: '/', tag: 'reply:dm' }); assert.equal(tries, 1); await x.run(5000); assert.equal(tries, 2);
+  await got('reply:t:1'); await got('reply:dm'); await x.run(HOUR); assert.equal(tries, 2);
 });
 
 test('a retry is dropped once the card is answered', async (t) => {

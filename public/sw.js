@@ -54,9 +54,11 @@ async function arrived(tag) {
     await fetch('/api/push/arrived', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tag, showing: on.map((n) => n.tag).slice(0, 20) }), signal: AbortSignal.timeout(1500) });
   } catch { /* the computer is out of reach */ }
 }
+/** Safari shows its alert only when this is finished, so a slow connection must not hold it up: until it shows, the next one cannot replace it and both are there. */
+const atMost = (ms, p) => Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]);
 self.addEventListener('push', (e) => {
   // Safari hands over the alert it is about to show by itself. Leaving it alone keeps Safari's own way of opening it.
-  if (e.notification) { e.waitUntil(closeOld(e.notification.tag).catch(() => {}).then(() => arrived(e.notification.tag)).then(() => fetchAhead(e.notification.navigate || e.notification.data?.url || '/'))); return; }
+  if (e.notification) { e.waitUntil(closeOld(e.notification.tag).catch(() => {}).then(() => atMost(1500, Promise.all([arrived(e.notification.tag), fetchAhead(e.notification.navigate || e.notification.data?.url || '/')])))); return; }
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = {}; }
   const n = d.notification || d;

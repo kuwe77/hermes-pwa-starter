@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject, type TouchEvent } from 'react';
+import { useLoads } from '../lib/far.ts';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { ChevronLeft, X } from 'lucide-react';
 import { Strokes } from './Mark.tsx';
+import { Ring } from './Far.tsx';
 import { back } from '../lib/router.ts';
 import { beforeRestart, hold } from '../lib/shell.ts';
 import { onLive, useApp } from '../lib/store.ts';
@@ -53,11 +55,13 @@ const useOffer = create<{ now: { text: string; label: string; run: () => void } 
 export function offer(text: string, label: string, run: () => void) { useOffer.setState({ now: { text, label, run } }); clearTimeout(offerEnds); offerEnds = setTimeout(() => useOffer.setState({ now: null }), 9000); }
 export function Toasts() {
   const t = useApp((s) => s.toasts); const o = useOffer((s) => s.now); const top = useSyncExternalStore((f) => { layerSubs.add(f); return () => layerSubs.delete(f); }, () => layers.at(-1) ?? null, () => null);
-  const all = <div className="toasts" role="status" aria-live="polite">{o && <div className="toast" data-act="">{o.text}<button onClick={() => { useOffer.setState({ now: null }); o.run(); }}>{o.label}</button></div>}{t.map((x) => <div key={x.id} className="toast" data-c={x.bad ? 'bad' : undefined}>{x.text}</div>)}</div>;
+  const loads = useLoads((s) => s.loads); const seen = useLoads((s) => s.seen); const coming = loads.filter((l) => !seen[l.of]);
+  const all = <div className="toasts" role="status" aria-live="polite">{coming.map((l) => <div key={l.key} className="toast" data-act={l.ready ? '' : undefined} data-far={l.ready ? undefined : ''}>{!l.ready && <Ring n={l.n} />}<span className="clip">{l.ready ? `${l.name} is ready` : `Getting ${l.name}`}</span>{l.ready && <button onClick={l.go}>Save</button>}</div>)}{o && <div className="toast" data-act="">{o.text}<button onClick={() => { useOffer.setState({ now: null }); o.run(); }}>{o.label}</button></div>}{t.map((x) => <div key={x.id} className="toast" data-c={x.bad ? 'bad' : undefined}>{x.text}</div>)}</div>;
   return top ? createPortal(all, top) : all;
 }
 
 /** What a main page last showed, so coming back to it draws at once and then freshens up. Emptied on sign out. */
+export const lastPage = <T,>(keep: string) => (kept.get(keep) as T | undefined) ?? null; export const keepPage = (keep: string, v: unknown) => { kept.set(keep, v); };
 const kept = new Map<string, unknown>(); /** Goes up on sign out, so nothing asked for before it is kept after it. */ let era = 0;
 export const forgetPages = () => { era++; kept.clear(); };
 export async function warm<T>(keep: string, fn: () => Promise<T>) { if (!kept.has(keep)) await fn().then((d) => { if (!kept.has(keep)) kept.set(keep, d); }, () => {}); }

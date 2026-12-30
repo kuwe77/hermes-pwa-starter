@@ -10,13 +10,15 @@ import { addWords, draft, edit, fit, MAX_FILES, putBack, useDraft, type Att } fr
 import { useDesignId, usePart } from '../lib/design.ts';
 import { returned, useStay } from '../lib/place.ts';
 import { go, link, useCardParam, useEntry, useParam, useRoomy } from '../lib/router.ts';
-import { copyImage, copyVideo, download, pastedVideo, useInHand } from '../lib/save.ts';
+import { percent } from '../lib/far.ts';
+import { copyImage, copyVideo, download, pastedVideo, useInHand, type Piece } from '../lib/save.ts';
 import { attempt, dropHeld, dropUnsent, key, loadFeed, loadTurn, onLive, openFeed, send, toast, useApp } from '../lib/store.ts';
 import { clock, day, dayKey, full, hourOf, took } from '../lib/time.ts';
 import { micAsk, micError, record, silentFrom, transcribe, type Recorder } from '../lib/voice.ts';
 import { CardView } from '../ui/CardView.tsx';
 import { picksItself } from '../lib/mic.ts';
 import { MicSheet } from '../ui/MicPick.tsx';
+import { Ring, useFar } from '../ui/Far.tsx';
 import { Bar, Confirm, copy, Empty, offer, press, Sheet, Skeleton, Switch, Trouble, useGrow, useLoad, useNow } from '../ui/kit.tsx';
 import { Wave } from '../ui/Wave.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
@@ -206,15 +208,19 @@ function Phrases({ id, current, onUse, onClose }: { id: string; current: string;
 }
 
 const Item = ({ icon: Icon, children, on }: { icon: typeof Copy; children: string; on: () => void }) => <button className="row" onClick={on}><Icon size={21} color="var(--accent-ink)" /><span className="mid wrap2">{children}</span></button>;
+/** A download from the menu. The line itself says how far it is, and the menu stays until it is saved. */
+function Get({ files, icon: Icon = Download, on, children }: { files: Piece[]; icon?: typeof Copy; on: (l: Piece[]) => Promise<void>; children: string }) {
+  const far = useFar(files); return <button className="row" data-far={far ? (far.ready ? 'ready' : '') : undefined} onClick={() => void on(files)}>{far && !far.ready ? <Ring n={far.n} size={21} /> : <Icon size={21} color="var(--accent-ink)" />}<span className="mid wrap2">{far?.ready ? 'It is ready. Tap to save' : children}</span>{far && !far.ready && <span className="sm muted num">{percent(far.n)}</span>}</button>;
+}
 function MsgMenu({ m, topicId, onReply, onClose }: { m: Message; topicId?: string; onReply?: (id: string) => void; onClose: () => void }) {
   const [out, setOut] = useState<{ title: string; md: string | null } | null>(null); const [when, setWhen] = useState(false);
   const files = m.media.filter((x) => !x.missing).map((x) => ({ id: x.fileId, name: x.name, mime: x.mime, kind: x.kind })); const pics = files.filter((x) => x.kind === 'image'); const films = files.filter((x) => x.kind === 'video').length; const [at, setAt] = useState(0); const pic = pics[at]; useInHand(pic);
-  const keep = async (l: typeof files) => { if (await download(l)) onClose(); };
+  const keep = async (l: Piece[]) => { if (await download(l)) onClose(); };
   const explain = async (as: string, title: string) => { setOut({ title, md: null }); const r = await attempt(api<{ markdown: string }>('/api/explain', { json: { text: m.text, as } })); r ? setOut({ title, md: r.markdown }) : setOut(null); };
   if (when) return <When title="Remind me about this" onClose={onClose} onPick={async (at) => { onClose(); await attempt(api('/api/remind', { json: { topicId, messageId: m.id, text: m.text.slice(0, 300), at } }), `Reminder set for ${full(at)}`); }} />;
   if (out) return <Sheet title={out.title} onClose={onClose}>{out.md === null ? <Skeleton rows={3} h={70} /> : <><Markdown text={out.md} /><button className="btn" style={{ marginTop: 16 }} onClick={async () => { if (await copy(out.md!)) toast('Copied'); }}><Copy size={18} />Copy</button></>}</Sheet>;
   return <Sheet title="Message" onClose={onClose}>{pics.length > 1 && <div className="picks" role="group" aria-label="Which image">{pics.map((p, i) => <button key={p.id} aria-label={`Image ${i + 1}, ${p.name}`} aria-pressed={i === at} onClick={() => setAt(i)}><img src={`/api/files/${p.id}/thumb?w=160`} alt="" /></button>)}</div>}<div className="list">
-    {pic && <><Item icon={Copy} on={() => { void copyImage(pic); onClose(); }}>Copy image</Item><Item icon={Download} on={() => void keep([pic])}>Download image</Item></>}{pics.length > 1 && <Item icon={Images} on={() => void keep(pics)}>{`Download all ${pics.length} images`}</Item>}{files.filter((x) => x.kind !== 'image').map((f) => <Fragment key={f.id}>{f.kind === 'video' && <Item icon={Copy} on={() => { void copyVideo(f); onClose(); }}>{films > 1 ? `Copy ${f.name}` : 'Copy video'}</Item>}<Item icon={Download} on={() => void keep([f])}>{`Download ${f.name}`}</Item></Fragment>)}
+    {pic && <><Item icon={Copy} on={() => { void copyImage(pic); onClose(); }}>Copy image</Item><Get files={[pic]} on={keep}>Download image</Get></>}{pics.length > 1 && <Get icon={Images} files={pics} on={keep}>{`Download all ${pics.length} images`}</Get>}{files.filter((x) => x.kind !== 'image').map((f) => <Fragment key={f.id}>{f.kind === 'video' && <Item icon={Copy} on={() => { void copyVideo(f); onClose(); }}>{films > 1 ? `Copy ${f.name}` : 'Copy video'}</Item>}<Get files={[f]} on={keep}>{`Download ${f.name}`}</Get></Fragment>)}
     {m.text && <Item icon={Copy} on={async () => { if (await copy(m.text)) toast('Copied'); onClose(); }}>Copy text</Item>}{onReply && <Item icon={CornerUpLeft} on={() => { flushSync(onClose); onReply(m.id); }}>Reply to this</Item>}{m.text && <><Item icon={Shapes} on={() => void explain('diagram', 'As a diagram')}>Draw it as a diagram</Item><Item icon={FileText} on={() => void explain('short', 'In short')}>Make it shorter</Item><Item icon={Languages} on={() => void explain('mine', 'In my language')}>Put it in my language</Item><Item icon={Languages} on={() => void explain('english', 'In English')}>Put it in English</Item></>}{topicId && m.text && <Item icon={Clock} on={() => setWhen(true)}>Remind me later</Item>}</div></Sheet>;
 }
 

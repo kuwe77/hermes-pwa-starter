@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 const g = globalThis as any; const put = (k: string, value: unknown) => Object.defineProperty(g, k, { configurable: true, writable: true, value });
 const phone = (o: object = {}) => put('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', maxTouchPoints: 5, ...o }); const desk = (o: object = {}) => put('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', maxTouchPoints: 0, ...o });
-const { applePhone, copyImage, copyVideo, download, pastedVideo } = await import('../src/lib/save.ts'); const { useApp } = await import('../src/lib/store.ts'); const { Viewer } = await import('../src/ui/Viewer.tsx' as string);
+const { applePhone, copyImage, copyVideo, download, pastedVideo } = await import('../src/lib/save.ts'); const { useLoads, watchLoad } = await import('../src/lib/far.ts'); const { useApp } = await import('../src/lib/store.ts'); const { Viewer } = await import('../src/ui/Viewer.tsx' as string);
 const said = () => useApp.getState().toasts.at(-1)?.text; const pic = (id: string, mime = 'image/png') => ({ id, name: `${id}.png`, mime, kind: 'image' }); let asked: string[] = [];
 put('fetch', async (u: string) => { asked.push(u); return u.includes('gone') ? new Response('{}', { status: 404 }) : new Response('x'); });
 let links: { href: string; download: string }[] = []; g.document.createElement = () => { const a = { href: '', download: '', click() { links.push(a); }, remove() {} }; return a; }; g.document.body = { append() {} };
@@ -19,8 +19,15 @@ test('an iPhone never follows a download link: the files go to the save sheet, w
 test('changing your mind is not an error; a tap that ran out asks for one more and does not fetch again', async () => {
   const no = (name: string) => phone({ canShare: () => true, share: async () => { throw Object.assign(new Error('x'), { name }); } }); const was = useApp.getState().toasts.length;
   no('AbortError'); assert.equal(await download([pic('c')]), true); assert.equal(useApp.getState().toasts.length, was);
-  asked = []; no('NotAllowedError'); assert.equal(await download([pic('d')]), false); assert.match(said()!, /Press Download again/); phone({ canShare: () => true, share: async () => {} }); assert.equal(await download([pic('d')]), true); assert.equal(asked.length, 1);
+  asked = []; no('NotAllowedError'); assert.equal(await download([pic('d')]), false); const [w] = useLoads.getState().loads; assert.deepEqual([w.name, w.ready], ['d.png', true]); phone({ canShare: () => true, share: async () => {} }); assert.equal(await download([pic('d')]), true); assert.equal(asked.length, 1); assert.equal(useLoads.getState().loads.length, 0);
   assert.equal(await download([pic('gone')]), false); assert.match(said()!, /did not come through/);
+});
+test('a long video says how far it is, a second press does not start it again, and it ends clean', async () => {
+  const before = g.fetch; let more: (n: number) => void = () => {}; let end = () => {}; let asks = 0; put('fetch', async () => { asks++; return new Response(new ReadableStream({ start(c) { more = (n) => c.enqueue(new Uint8Array(n)); end = () => c.close(); } }), { headers: { 'content-length': '10000000' } }); });
+  const film = { id: 'long', name: 'long.mp4', mime: 'video/mp4', kind: 'video' }; let size = 0; phone({ canShare: () => true, share: async (d: any) => { size = d.files[0].size; } }); const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)); const now = () => useLoads.getState().loads[0];
+  const p = download([film]); await wait(20); assert.equal(now(), undefined, 'one that is here at once says nothing'); more(5_000_000); await wait(280); assert.equal(now().n, 0.5); more(2_500_000); await wait(20); assert.equal(now().n, 0.75); assert.equal(await download([film]), false); assert.equal(asks, 1);
+  const off = watchLoad('long'); assert.equal(useLoads.getState().seen.long, 1); off(); assert.equal(useLoads.getState().seen.long, 0);
+  more(2_500_000); end(); assert.equal(await p, true); assert.equal(size, 10_000_000); assert.equal(now(), undefined); put('fetch', before);
 });
 test('everywhere else it is a plain download, and an iPad that says it is a Mac is still an iPad', async () => {
   desk(); assert.equal(applePhone(), false); assert.equal(await download([pic('a'), pic('b')]), true); assert.deepEqual(links.map((l) => [l.href, l.download]), [['/api/files/a/raw?download=1', 'a.png'], ['/api/files/b/raw?download=1', 'b.png']]);

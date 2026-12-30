@@ -69,6 +69,9 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
   const now = deps.now ?? Date.now;
   const later = deps.later ?? ((fn: () => void, ms: number) => { setTimeout(fn, ms).unref(); });
   let cards: CardsApi | null = null;
+  /** When each device last said that an alert got there. A push service can take one and still seem not to have answered. */
+  const landed = new Map<string, number>();
+  const note = (...words: unknown[]) => console.log('[push]', new Date(now()).toISOString().slice(0, 19), ...words);
 
   const q = {
     subs: db.prepare('SELECT s.* FROM push_subs s JOIN devices d ON d.id=s.device_id WHERE s.dead_at IS NULL AND d.revoked_at IS NULL'),
@@ -112,12 +115,13 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
       title, body: text, tag: a.tag, url: a.url, badge: count, urgent: a.urgent,
     });
   }
-  async function post(subId: string, a: Alert, data: string, attempt = 0): Promise<boolean> {
-    const s = q.sub.get(subId) as { id: string; endpoint: string; p256dh: string; auth: string } | undefined;
+  async function post(subId: string, a: Alert, data: string, attempt = 0, began = now()): Promise<boolean> {
+    const s = q.sub.get(subId) as { id: string; device_id: string; endpoint: string; p256dh: string; auth: string } | undefined;
     if (!s) return false;
+    if (attempt && (landed.get(`${s.device_id} ${a.tag}`) ?? 0) >= began) { q.ok.run(now(), s.id); note('already there, not sent again', a.tag.slice(0, 60)); return true; }
     try {
       await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, data, { ttl: Math.ceil(a.ttl / SEC), urgency: a.urgent ? 'high' : 'normal', topic: createHash('sha256').update(a.tag).digest('base64url').slice(0, 32) });
-      q.ok.run(now(), s.id);
+      q.ok.run(now(), s.id); if (attempt) note('sent on try', attempt + 1, a.tag.slice(0, 60));
       return true;
     } catch (e) {
       const { statusCode: code, body: answer } = e as { statusCode?: number; body?: string };
@@ -125,7 +129,7 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
       const reason = /"reason"\s*:\s*"(\w+)"/.exec(answer ?? '')?.[1];
       const words = dead ? 'This device stopped taking alerts. Turn alerts on again there.' : code ? `The push service refused the alert (${reason ?? code})` : 'The computer could not reach the push service';
       q.bad.run(words, dead ? now() : null, s.id);
-      if (!dead && attempt < RETRIES.length) later(() => { if (!a.still || a.still()) post(subId, a, data, attempt + 1).catch(oops); }, RETRIES[attempt]);
+      if (!dead && attempt < RETRIES.length) later(() => { if (!a.still || a.still()) post(subId, a, data, attempt + 1, began).catch(oops); }, RETRIES[attempt]);
       return false;
     }
   }
@@ -266,7 +270,8 @@ export function createPush(db: DatabaseSync, bus: Bus, settings: Ctx['settings']
     app.post('/api/push/arrived', async (c) => {
       const b = await body(c); const device = c.var.device;
       db.prepare('UPDATE push_subs SET arrived_at=? WHERE device_id=?').run(now(), device.id);
-      console.log('[push] arrived on', device.name, String(b.tag ?? '').slice(0, 60), '· showing', Array.isArray(b.showing) ? b.showing.length : 0);
+      landed.set(`${device.id} ${String(b.tag ?? '')}`, now()); if (landed.size > 300) landed.delete(landed.keys().next().value!);
+      note('arrived on', device.name, String(b.tag ?? '').slice(0, 60), '· showing', Array.isArray(b.showing) ? b.showing.length : 0);
       return c.json({ ok: true });
     });
     app.post('/api/push/test', async (c) => c.json({ sent: await deliver({ title: 'Alerts are working', body: 'Hermes can reach you here', url: '/', tag: 'test', urgent: true, ttl: 5 * MIN }) }));

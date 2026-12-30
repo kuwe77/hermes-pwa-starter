@@ -2,6 +2,14 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.3
+
+- A download on an iPhone now shows how far it is, on the button or in a notice. When a long video is ready, one tap saves it. Before, nothing showed that it was coming.
+- The Files page shows the last list at once and then adds what is new. Before, it started empty every time you opened it.
+- On a phone, a chat now slides in over the list of chats, and off it again when you go back.
+- Zooming in on a picture is smoother on an iPhone, and no part of the picture goes missing while you zoom.
+- An alert that your phone already has is not sent a second time when the connection was slow.
+
 ## 0.8.2
 
 - If your Hermes is too old for this app, the app now says so. Before, it said that Hermes was restarting, for as long as you waited.
