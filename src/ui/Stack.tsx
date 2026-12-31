@@ -2,7 +2,7 @@ import { Activity, createContext, memo, useContext, useEffect, useLayoutEffect, 
 import { flushSync } from 'react-dom';
 import { asIf, At, putBack } from '../lib/place.ts';
 import { back, ownBack, plain, type Here, type Way } from '../lib/router.ts';
-import { asLeft, drag, move, settle, type Kind } from '../lib/slide.ts';
+import { asLeft, drag, ground, move, moving, settle, type Kind } from '../lib/slide.ts';
 import { Under } from './kit.tsx';
 
 /** Draws whatever belongs to an address. Handed down by the app, so that this does not need to know every page. */
@@ -47,13 +47,14 @@ export function Stack({ wide, list, beside, rest, dress = asIs, flat = (p) => p 
   // Opened straight from an alert there is no list yet, and drawing one would only hold the chat up.
   if (now.current.here !== here) { now.current = step(now.current, here, flat, !!held.current, wide); peek.current = null; }
   if (turned.current !== wide) { turned.current = wide; now.current = { ...now.current, all: now.current.all.filter((l) => l.id === now.current.at), from: null, kind: null }; }
-  const { all, at, from, kind } = now.current; const bare = (id: string) => { const p = pathOf(all.find((l) => l.id === id)?.url ?? '/'); return /^\/(t|archive)\//.test(p) && !flat(p); };
+  const { all, at, from, kind } = now.current; /* The bar with the tabs is there on every page but a chat. */ const tabbed = (url: string) => { const p = pathOf(url); return !/^\/(t|archive)\//.test(p) || flat(p); };
   useLayoutEffect(() => {
-    const el = boxes.current.get(at); if (!el) return; held.current = null; settle(); pulled.current?.clear(); pulled.current = null;
+    const el = boxes.current.get(at); if (!el) return; held.current = null; settle(); pulled.current?.clear(); pulled.current = null; el.parentElement?.toggleAttribute('data-solid', !wide && !!ground(el.parentElement));
     if (now.current.anew) for (const s of el.querySelectorAll('.scroll')) s.scrollTop = 0; // a new visit starts at the top
     if (now.current.woke) asLeft(el);
     const other = from && boxes.current.get(from); if (!kind || !other) return; let on = true;
-    move(kind, el, other, bare(kind === 'in' ? at : from!), () => { if (!on || now.current.here !== here) return; now.current = settled(now.current, flat); draw(); }); return () => { on = false; };
+    // Drawn at once and not when React gets to it: in between there would be a picture with both pages in it.
+    const url = (id: string) => all.find((l) => l.id === id)?.url ?? '/'; move(kind, el, other, { from: tabbed(url(from!)), to: tabbed(url(at)) }, () => { if (!on || now.current.here !== here) return; now.current = settled(now.current, flat); flushSync(draw); }); return () => { on = false; };
   }, [here]);
   useLayoutEffect(() => () => settle(), []);
   // What they left goes quiet at once, though it can still be seen for a moment.
@@ -61,34 +62,40 @@ export function Stack({ wide, list, beside, rest, dress = asIs, flat = (p) => p 
   // A page on its way out can still be seen for a moment, and a second tap must not land on it.
   useEffect(() => { const no = (e: Event) => { if ((e.target as Element).closest?.('.lay[data-off]')) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); } }; const on = ['click', 'touchend'] as const; for (const t of on) document.addEventListener(t, no, { capture: true, passive: false }); return () => { for (const t of on) document.removeEventListener(t, no, true); }; }, []);
   useSwipeBack(!wide && !away, () => {
-    settle(); const n = now.current; const el = boxes.current.get(n.at); if (!el) return null; const s = n.here!.trail.at(-1); const up = el.querySelector<HTMLElement>('.bar [data-parent]')?.dataset.parent; const u = s?.u ?? up; if (!u || u.startsWith('/call/')) return null; const k = s?.k ?? n.here!.k; const id = place(u, k, flat); if (id === n.at) return null;
+    if (moving()) settle(); const n = now.current; const el = boxes.current.get(n.at); if (!el) return null; const s = n.here!.trail.at(-1); const up = el.querySelector<HTMLElement>('.bar [data-parent]')?.dataset.parent; const u = s?.u ?? up; if (!u || u.startsWith('/call/')) return null; const k = s?.k ?? n.here!.k; const id = place(u, k, flat); if (id === n.at) return null;
     const fresh = !n.all.some((l) => l.id === id); if (fresh) { const l: Layer = { id, k, url: u, again: !!s }; now.current = { ...n, all: id === HOME ? [l, ...n.all] : [...n.all.filter((x) => x.id !== n.at), l, n.all.find((x) => x.id === n.at)!] }; }
     peek.current = id; const show = () => flushSync(draw); s ? asIf(k, show) : show(); const below = boxes.current.get(id) ?? null; if (below && s && (fresh || id !== HOME)) putBack(k, below); if (below && !fresh && id !== HOME) asLeft(below);
-    const d = drag(el, below, bare(n.at)); pulled.current = d; el.toggleAttribute('data-pulled', true); const here0 = n.here; const same = () => now.current.here === here0 && pulled.current === d; const drop = () => { d.clear(); pulled.current = null; };
-    return { wide: d.wide, at: d.at, put: (x: number) => { if (same()) d.put(x); }, letGo: (off: boolean, v: number) => { el.removeAttribute('data-pulled'); if (same()) d.letGo(off, v, () => {
-      if (!same()) return; if (off) { held.current = d; flushSync(() => back(up ?? '/')); if (same()) { held.current = null; drop(); } return; }
-      drop(); peek.current = null; if (fresh) now.current = { ...now.current, all: now.current.all.filter((x) => x.id !== id) }; draw(); }); } };
+    const d = drag(el, below, { from: tabbed(n.all.find((x) => x.id === n.at)!.url), to: tabbed(u) }); pulled.current = d; const here0 = n.here; const same = () => now.current.here === here0 && pulled.current === d; const drop = () => { d.clear(); pulled.current = null; };
+    const as = () => { drop(); peek.current = null; if (fresh) now.current = { ...now.current, all: now.current.all.filter((x) => x.id !== id) }; flushSync(draw); };
+    return { wide: d.wide, at: d.at, live: same, begin: () => { el.toggleAttribute('data-pulled', true); /* The keyboard goes at once, or the bar would only come back after it. */ const f = document.activeElement; if (f instanceof HTMLElement && el.contains(f)) { f.blur(); visualViewport?.dispatchEvent(new Event('resize')); } }, put: (x: number) => { if (same()) d.put(x); }, leave: () => { if (same()) as(); }, letGo: (off: boolean, v: number) => { el.removeAttribute('data-pulled'); if (same()) d.letGo(off, v, () => {
+      if (!same()) return; if (!off) return as(); held.current = d; flushSync(() => back(up ?? '/')); if (same()) { held.current = null; drop(); } }); } };
   });
   const shown = (id: string) => id === at || id === from || id === peek.current; const kept = useRef(new Map<string, { at: { url: string; entry: string; again: boolean }; ref: (e: HTMLDivElement | null) => void }>()); for (const id of kept.current.keys()) if (!all.some((l) => l.id === id)) kept.current.delete(id);
   const of = (l: Layer) => { let c = kept.current.get(l.id); if (!c) kept.current.set(l.id, (c = { at: { url: '', entry: '', again: l.again }, ref: (e) => { if (e) boxes.current.set(l.id, e); else boxes.current.delete(l.id); } })); if (c.at.url !== l.url || c.at.entry !== l.k) c.at = { url: l.url, entry: l.k, again: l.again }; return c; };
-  return <>{wide && beside}{(wide ? all.filter((l) => l.id === at) : all).map((l) => { const under = l.id !== at; const seen = shown(l.id); const me = of(l); const first = l.id === HOME; return <div key={l.id} ref={me.ref} className={first ? 'lay base' : 'lay'} data-wide={wide || undefined} data-off={under || undefined} data-under={(under && !seen) || undefined} inert={under && !seen}>
+  return <>{wide && beside}{!wide && <i key="shade" className="shade" aria-hidden="true" />}{(wide ? all.filter((l) => l.id === at) : all).map((l) => { const under = l.id !== at; const seen = shown(l.id); const me = of(l); const first = l.id === HOME; return <div key={l.id} ref={me.ref} className={first ? 'lay base' : 'lay'} data-wide={wide || undefined} data-off={under || undefined} data-under={(under && !seen) || undefined} inert={under && !seen}>
     <Under.Provider value={under || away}><At.Provider value={me.at}>{first ? (wide ? (pathOf(l.url) === '/' ? rest : <One url={l.url} dress={dress} />) : list(l.url)) : <Activity mode={seen && !asleep ? 'visible' : 'hidden'}><One url={l.url} dress={dress} /></Activity>}</At.Provider></Under.Provider></div>; })}</>;
 }
 
 /** From the left edge the open page follows the finger, and the one they came from is there below it. Only from the Home Screen: in a browser this swipe is the browser's own. */
 const EDGE = 26; const SLIP = 8;
-function useSwipeBack(on: boolean, begin: () => { put: (d: number) => void; wide: number; at: () => number; letGo: (off: boolean, v: number) => void } | null) {
-  const run = useRef(begin); run.current = begin;
+interface Pull { put: (d: number) => void; wide: number; at: () => number; /** Whether it still belongs to what is on the screen. */ live: () => boolean; begin: () => void; /** It was no swipe after all. */ leave: () => void; letGo: (off: boolean, v: number) => void }
+function useSwipeBack(on: boolean, reveal: () => Pull | null) {
+  const run = useRef(reveal); run.current = reveal;
   useEffect(() => {
-    if (!on || !ownBack()) return; let from: { x: number; y: number; id: number; to: EventTarget | null } | null = null; let now: ReturnType<typeof begin> = null; let last: { x: number; t: number }[] = []; let hush = 0;
+    if (!on || !ownBack()) return; let from: { x: number; y: number; id: number; to: EventTarget | null; edge: boolean } | null = null; let now: Pull | null = null; let last: { x: number; t: number }[] = []; let hush = 0;
+    // The page before is put under the open one as soon as the finger touches the edge or the key that goes back. Drawing it takes a moment, and it has to be there when the finger moves.
+    let soon: Pull | null = null; let rest: ReturnType<typeof setTimeout> | undefined; const leave = () => { clearTimeout(rest); const s = soon; soon = null; if (s?.live()) s.leave(); };
     // Heard on what they touched, not on the page: that may be drawn anew under the finger, and then nothing more would reach the page.
     const ears = (to: EventTarget | null, add: boolean) => { for (const [n, f] of [['touchmove', go], ['touchend', end], ['touchcancel', end]] as const) add ? to?.addEventListener(n, f as EventListener, { passive: true }) : to?.removeEventListener(n, f as EventListener); }; let mute = false;
-    const done = () => { ears(from?.to ?? null, false); from = null; };
-    const start = (e: TouchEvent) => { if (now) return; if (from) done(); const t = e.touches[0]; if (e.touches.length !== 1 || t.clientX > EDGE || !(e.target as Element).closest?.('.app > main') || document.querySelector('dialog[open]')) return; from = { x: t.clientX, y: t.clientY, id: t.identifier, to: e.target }; ears(from.to, true); };
+    const done = () => { ears(from?.to ?? null, false); from = null; clearTimeout(rest); /* A tap comes right after, and what is under the page is what it goes to. */ if (soon) rest = setTimeout(leave, 150); };
+    const start = (e: TouchEvent) => {
+      if (now) return; if (from) done(); const t = e.touches[0]; const el = e.target as Element; if (e.touches.length !== 1 || !el.closest?.('.app > main') || document.querySelector('dialog[open]')) return;
+      const edge = t.clientX <= EDGE; if (!edge && !el.closest('.bar [data-parent]')) return; clearTimeout(rest); if (soon && !soon.live()) soon = null; if (!moving()) soon ??= run.current(); from = { x: t.clientX, y: t.clientY, id: t.identifier, to: e.target, edge }; ears(from.to, true);
+    };
     const go = (e: TouchEvent) => {
       if (!from) return; const t = [...e.touches].find((x) => x.identifier === from!.id); if (!t) return; const dx = t.clientX - from.x; const dy = t.clientY - from.y;
       if (!now) {
-        if (dx < -SLIP || (Math.abs(dy) > SLIP && Math.abs(dy) >= dx)) return done(); if (dx < SLIP) return; now = run.current(); if (!now) return done();
+        if (!from.edge) { if (Math.abs(dx) > 30 || Math.abs(dy) > 30) done(); return; } if (dx < -SLIP || (Math.abs(dy) > SLIP && Math.abs(dy) >= dx)) return done(); if (dx < SLIP) return; now = soon?.live() ? soon : run.current(); soon = null; if (!now) return done(); now.begin();
         // Whatever else had begun to follow this finger lets go of it.
         mute = true; from.to?.dispatchEvent(Object.assign(new Event('touchcancel', { bubbles: true }), { touches: [], targetTouches: [], changedTouches: [] })); mute = false; from.x = t.clientX; last = [];
       }
@@ -101,6 +108,6 @@ function useSwipeBack(on: boolean, begin: () => { put: (d: number) => void; wide
     };
     const click = (e: MouseEvent) => { if (performance.now() < hush) { e.preventDefault(); e.stopPropagation(); } };
     document.addEventListener('touchstart', start, { passive: true, capture: true }); document.addEventListener('click', click, true);
-    return () => { done(); now?.letGo(false, 0); now = null; document.removeEventListener('touchstart', start, true); document.removeEventListener('click', click, true); };
+    return () => { done(); leave(); now?.letGo(false, 0); now = null; document.removeEventListener('touchstart', start, true); document.removeEventListener('click', click, true); };
   }, [on]);
 }

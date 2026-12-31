@@ -13,6 +13,7 @@ import { clock, full, took, when } from '../../lib/time.ts';
 import { CardView, Snooze } from '../../ui/CardView.tsx';
 import { Bar, Screen, Skeleton, Trouble } from '../../ui/kit.tsx';
 import { Stack } from '../../ui/Stack.tsx';
+import { Thumb } from '../../ui/Thumb.tsx';
 import { Viewer } from '../../ui/Viewer.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
@@ -60,7 +61,7 @@ type Filed = NonNullable<Topic['file']>;
 export const fileName = (f: Pick<Filed, 'name' | 'kind'>) => { const base = f.name.replace(/\.[a-z0-9]{1,5}$/i, ''); const odd = /generated|^[0-9a-f-]{16,}$|^(img|image|photo|screenshot)[_-]/i.test(base); return odd ? ({ image: 'Picture', video: 'Video', audio: 'Audio' }[f.kind] ?? 'File') : f.name.replace(/-[0-9a-f]{12,}(?=\.[a-z0-9]+$)/i, ''); };
 function Chip({ f, open }: { f: Filed; open: (f: Filed) => void }) {
   const I = KINDS[f.kind] ?? FileText; const pic = f.kind === 'image' && !/svg/.test(f.mime); const [, stem, ext] = fileName(f).match(/^(.*?)(\.[a-z0-9]{1,5})?$/i)!;
-  return <button className="filed" data-pic={pic || undefined} aria-label={`Open ${f.name}`} onClick={() => open(f)}>{pic ? <img src={`/api/files/${f.id}/thumb?w=120`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} /> : <I size={20} strokeWidth={1.8} />}<span><b className="clip">{stem}</b>{ext}</span></button>;
+  return <button className="filed" data-pic={pic || undefined} aria-label={`Open ${f.name}`} onClick={() => open(f)}>{pic ? <Thumb id={f.id} w={120} onBad={(el) => { el.style.visibility = 'hidden'; }} /> : <I size={20} strokeWidth={1.8} />}<span><b className="clip">{stem}</b>{ext}</span></button>;
 }
 /** Filled by Hermes' own list when it keeps one. Without a list nobody knows how much is left, so the bar only shows that it is moving. */
 export function Progress({ id }: { id: string }) {
@@ -104,7 +105,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
 
 function Dock({ path, topic, waiting }: { path: string; topic: string | null; waiting: number }) {
   const fresh = useNews(); const tab = ([to, l, I]: (typeof PLACES)[number]) => <a key={to} aria-current={isOn(to, path, topic) ? 'page' : undefined} {...link(to)}><I size={25} strokeWidth={1.8} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}{to === '/more' && fresh && <span className="count new"><span className="vh">Update ready</span></span>}</a>;
-  return <nav className="rdock" aria-label="Main">{tab(PLACES[0])}<div>{PLACES.slice(1).map(tab)}</div></nav>;
+  return <nav data-dock="" className="rdock" aria-label="Main">{tab(PLACES[0])}<div>{PLACES.slice(1).map(tab)}</div></nav>;
 }
 /** What stands beside the page on a big screen. Empty: the page brings its own list, or wants the whole width. Null: whatever was there. */
 type Side = 'chats' | 'more' | '';

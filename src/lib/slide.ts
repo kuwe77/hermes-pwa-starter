@@ -1,46 +1,75 @@
-/** How one page gives way to another on a phone. Only `translate` and `opacity` move, with a plain curve, so the phone's graphics chip does it while the page is busy drawing. */
-const WAY = 'cubic-bezier(0.32, 0.72, 0, 1)'; const IN = 380; const OUT = 320; /** The page below gives way by a little, and dims. */ const GIVE = 26; const DIM = 0.45;
+/** How one page gives way to another on a phone. Only `translate` and `opacity` move, with a plain curve, so the phone's graphics chip does it while the page is busy drawing.
+    A move begins only when the page that comes has been drawn. Its clock runs from the moment it is asked for, so on a page that still takes a tenth of a second to draw, the first picture would already show it most of the way in. */
+const WAY = 'cubic-bezier(0.3, 0.35, 0.1, 1)'; const IN = 440; const OUT = 400; /** The page below gives way by a little, and a shade falls on it. Were the page itself to fade, its list would show through its own bar. */ const GIVE = 26; const SHADE = 0.16;
+/** From one tab to another: only the new page is to be seen, and nearly all of it at once. Two pages through each other read as a ghost, and one that comes up from nothing as a flicker. */ const SOFT = 0.72; const CHANGE = 220; const EASE = 'cubic-bezier(0.2, 0.6, 0.3, 1)';
 export type Kind = 'in' | 'out' | 'left' | 'right' | 'fade';
+/** Whether the bar with the tabs belongs to the page they leave, and to the one they come to. */
+export interface Tabs { from: boolean; to: boolean }
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** What the page stands on. Null in a design with a picture behind everything: there one page over another would show both, so they only change over. */
-function ground(el: HTMLElement | null): string | null { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; if (!/^transparent$|[,/] ?0\)$/.test(s.backgroundColor)) return s.backgroundColor; if (e.classList.contains('app')) break; } return null; }
-let stop = () => {};
+export function ground(el: HTMLElement | null): string | null { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; if (!/^transparent$|[,/] ?0\)$/.test(s.backgroundColor)) return s.backgroundColor; if (e.classList.contains('app')) break; } return null; }
+
+let held = 0; let after: (() => void)[] = [];
+function busy() { held++; let on = true; return () => { if (!on) return; on = false; if (--held) return; const all = after; after = []; for (const f of all) f(); }; }
+/** Resolves once nothing moves. What comes in from the Mac waits for this, so a page is never drawn anew halfway across the screen. */
+export const calm = () => (held ? new Promise<void>((ok) => { after.push(ok); setTimeout(ok, 1500); }) : undefined);
+
+const idle = () => {}; let stop = idle; export const moving = () => stop !== idle; /** The last page that lay on top, and how far off the screen it was when its move was cut short. */ let cut: { top: HTMLElement; far: number; at: number } | null = null;
 /** Ends what is moving, at once and in its place. */
 export const settle = () => stop();
-const LOOKS = ['translate', 'opacity', 'visibility', 'background', 'zIndex', 'boxShadow', 'willChange'] as const;
+const LOOKS = ['translate', 'opacity', 'visibility', 'zIndex', 'pointerEvents'] as const;
 const bare = (...all: (HTMLElement | null | undefined)[]) => { for (const e of all) if (e) for (const l of LOOKS) e.style[l] = ''; };
-/** One page over the other, both to be seen. Without the clip the page counts as wider while something stands at its side, and the phone zooms out to fit it all in. */
-function lay(top: HTMLElement, below: HTMLElement | null, over: boolean, color: string) {
-  const home = top.parentElement!; home.style.overflow = 'clip'; Object.assign(top.style, { zIndex: over ? '6' : '2', background: color, boxShadow: '0 0 44px rgb(0 0 0 / 0.2)' }); if (below) Object.assign(below.style, { visibility: 'visible', zIndex: '1' });
-  return () => { home.style.overflow = ''; bare(top, below); };
+const barOf = (el: HTMLElement) => el.closest('.app')?.querySelector<HTMLElement>(':scope > [data-dock]') ?? null; const shadeOf = (home: HTMLElement) => home.querySelector<HTMLElement>(':scope > .shade');
+/** Which lies over which. The bar stands at 5: it goes under a page that covers it together with its own, and otherwise stays above both. */
+const layer = (top: HTMLElement, below: HTMLElement | null, shade: HTMLElement | null, covers: boolean) => { top.style.zIndex = covers ? '7' : '2'; if (below) below.style.zIndex = '0'; if (shade) Object.assign(shade.style, { zIndex: covers ? '6' : '1', visibility: 'visible' }); };
+
+/** Goes on when the page has been drawn: at the first picture that came on time. Not for ever, though: a tap has to be answered. */
+const MOST = 170; const EMPTY = 220;
+function ready(page: HTMLElement, go: () => void) {
+  const t0 = performance.now(); let last = 0; let id = 0;
+  const look = (t: number) => { const late = performance.now() - t0; const step = last && t - last; last = t; if ((step && step < 26 && !page.querySelector('.skel')) || late > (page.querySelector('.skel') ? EMPTY : MOST)) return go(); id = requestAnimationFrame(look); };
+  id = requestAnimationFrame(look); return () => cancelAnimationFrame(id);
 }
-function run(moves: (Animation | undefined)[], tidy: () => void, end: () => void) {
-  let done = false; const all = moves.filter((m) => !!m); const mine = () => { if (done) return; done = true; if (stop === mine) stop = () => {}; clearTimeout(t); tidy(); for (const m of all) m.cancel(); end(); };
-  const t = setTimeout(mine, 900); stop = mine; if (!all.length) return mine(); let left = all.length; for (const m of all) m.onfinish = () => { if (!--left) mine(); };
+/** `end` comes first and draws the page as it stays; only then the last picture of the move is let go of. The other way round there is one picture in between, with both pages in it. */
+function run(moves: (Animation | null | undefined)[], tidy: (/** Before it was done. */ short: boolean) => void, end: () => void) {
+  let done = false; const all = moves.filter((m) => !!m); const free = busy(); const mine = (whole = false) => { if (done) return; done = true; if (stop === mine) stop = idle; clearTimeout(t); end(); tidy(!whole); for (const m of all) m.cancel(); free(); };
+  const t = setTimeout(() => mine(true), 1100); stop = mine; if (!all.length) return mine(true); let left = all.length; for (const m of all) m.onfinish = () => { if (!--left) mine(true); };
 }
-/** `over`: the page that moves covers the tabs too. `end` comes exactly once, also when it is cut short. */
-export function move(kind: Kind, to: HTMLElement, from: HTMLElement, over: boolean, end: () => void) {
-  stop(); if (!to.animate) return end(); const color = ground(to); from.style.visibility = 'visible'; const inner = to.firstElementChild;
-  if (color && inner && !still() && kind !== 'in' && kind !== 'out') {
-    // The page they leave stays whole behind the new one. Were both half gone, what is behind the pages would shine through, and in a dark frame that is a flash.
-    Object.assign(to.style, { background: color, zIndex: '2' }); const side = kind === 'left' ? -16 : kind === 'right' ? 16 : 0; const o = { duration: 200, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'both' as const };
-    return run([to.animate([{ opacity: 0 }, { opacity: 1 }], o), side ? inner.animate([{ translate: `${side}px 0` }, { translate: '0 0' }], { ...o, duration: 260 }) : undefined], () => bare(to, from), end);
-  }
-  if (still() || !color) {
-    const side = still() ? 0 : kind === 'left' ? -16 : kind === 'right' ? 16 : 0; const up = still() || kind !== 'in' ? 0 : 10; const o = { easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'both' as const };
-    return run([to.animate([{ opacity: 0, translate: `${side}px ${up}px` }, { opacity: 1, translate: '0 0' }], { ...o, duration: 220, delay: 30 }), from.animate([{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: `${-side * 0.6}px 0` }], { ...o, duration: 110 })], () => bare(from), end);
-  }
-  const [top, below] = kind === 'in' ? [to, from] : [from, to]; const tidy = lay(top, below, over, color); const o = { duration: kind === 'in' ? IN : OUT, easing: WAY, fill: 'both' as const }; const f = [[{ translate: '100% 0' }, { translate: '0 0' }], [{ translate: '0 0', opacity: 1 }, { translate: `${-GIVE}% 0`, opacity: DIM }]];
-  if (kind === 'out') for (const x of f) x.reverse(); run([top.animate(f[0], o), below.animate(f[1], o)], tidy, end);
+const NONE = '0 0'; const across = (n: number) => `${n}px 0`; const off = (e: HTMLElement) => parseFloat(getComputedStyle(e).translate) || 0;
+/** Where each of the two is, with the upper one so far off the screen: 1 is gone, 0 lies over all of the other. */
+const places = (wide: number) => ({ upper: (n: number) => ({ translate: across(n * wide) }), lower: (n: number) => ({ translate: across((-GIVE / 100) * wide * (1 - n)) }) }); const shaded = (n: number) => ({ opacity: SHADE * (1 - n) });
+const stand = (e: HTMLElement | null | undefined, k: { translate?: string; opacity?: number }) => { if (e) { e.style.translate = k.translate ?? ''; e.style.opacity = k.opacity === undefined ? '' : String(k.opacity); } };
+/** `end` comes exactly once, also when it is cut short. */
+export function move(kind: Kind, to: HTMLElement, from: HTMLElement, tabs: Tabs, end: () => void) {
+  stop(); if (!to.animate) return end(); const bar = barOf(to); const home = to.parentElement!; const wide = home.clientWidth; const over = !still() && !!ground(to) && (kind === 'in' || kind === 'out');
+  const [top, below] = kind === 'in' ? [to, from] : [from, to]; const shade = over ? shadeOf(home) : null; const tidy = () => bare(to, from, bar, shade); /* Turned round halfway: it goes on from there. */ const was = over && cut?.top === top && performance.now() - cut.at < 60 ? cut.far : null; cut = null;
+  const { upper, lower } = places(wide);
+  // Until it has been drawn they see what they saw. The new page is there already, in its place, or it would not be drawn.
+  from.style.visibility = 'visible'; if (bar) bar.style.visibility = tabs.from ? 'visible' : 'hidden'; const mine = over && tabs.from !== tabs.to ? ((kind === 'in') === tabs.from ? 'below' : 'top') : null;
+  if (over) { layer(top, below, shade, mine !== 'top' && !(tabs.from && tabs.to)); if (bar && mine) bar.style.visibility = 'visible'; if (was !== null) { stand(top, upper(was)); stand(below, lower(was)); stand(shade, shaded(was)); if (mine) stand(bar, (mine === 'below' ? lower : upper)(was)); } else if (kind === 'in') { to.style.opacity = '0.01'; if (bar && mine === 'top') bar.style.opacity = '0.01'; } } else { to.style.opacity = '0.01'; }
+  to.style.pointerEvents = 'none'; let gone = false; const early = () => { if (gone) return; gone = true; quit(); clearTimeout(guard); if (stop === early) stop = idle; end(); tidy(); /* It was never seen, so there is nothing to take away again. */ if (over && kind === 'in') cut = { top: to, far: 1, at: performance.now() }; }; stop = early;
+  const start = () => {
+    if (gone) return; gone = true; clearTimeout(guard); to.style.opacity = to.style.pointerEvents = '';
+    if (!over) {
+      from.style.visibility = 'hidden'; if (bar) bar.style.visibility = tabs.to ? 'visible' : 'hidden'; const side = still() ? 0 : kind === 'left' ? -14 : kind === 'right' ? 14 : 0; const up = still() || kind !== 'in' ? 0 : 8;
+      return run([to.animate([{ opacity: SOFT, translate: `${side}px ${up}px` }, { opacity: 1, translate: '0px 0px' }], { duration: CHANGE, easing: EASE, fill: 'both' })], tidy, end);
+    }
+    const a = was ?? (kind === 'in' ? 1 : 0); const b = kind === 'in' ? 0 : 1; const o = { duration: (kind === 'in' ? IN : OUT) * Math.max(0.45, Math.abs(b - a)), easing: WAY, fill: 'both' as const };
+    const rides = mine === 'below' ? lower : upper; if (bar && mine) Object.assign(bar.style, { opacity: '', pointerEvents: kind === 'in' ? 'none' : '' });
+    run([top.animate([upper(a), upper(b)], o), below.animate([lower(a), lower(b)], o), shade?.animate([shaded(a), shaded(b)], o), mine && bar?.animate([rides(a), rides(b)], o)], (short) => { cut = short ? { top, far: off(top) / wide, at: performance.now() } : null; tidy(); }, end);
+  };
+  const quit = ready(to, start); const guard = setTimeout(start, 600);
 }
-/** The open page under the finger, with the one before it below. */
-export function drag(top: HTMLElement, below: HTMLElement | null, over: boolean) {
-  stop(); const wide = top.parentElement!.clientWidth; const color = ground(top); const tidy = lay(top, below, over, color ?? ''); if (!color) top.style.boxShadow = 'none'; top.style.willChange = 'translate'; if (below) below.style.willChange = 'translate, opacity'; let x = 0; let let_go = false;
-  const looks = (d: number): [Keyframe, Keyframe] => { const p = d / wide; return color ? [{ translate: `${d}px 0` }, { translate: `${-GIVE * (1 - p)}% 0`, opacity: DIM + (1 - DIM) * p }] : [{ translate: `${d * 0.4}px 0`, opacity: 1 - Math.min(1, p * 1.6) }, { translate: '0 0', opacity: Math.max(0, p * 1.8 - 0.8) }]; };
-  const put = (d: number) => { x = Math.max(0, Math.min(wide, d)); const [a, b] = looks(x); Object.assign(top.style, a); if (below) Object.assign(below.style, { ...b, opacity: String(b.opacity) }); }; put(0);
-  return { put, wide, at: () => x, /** `speed` in pixels a millisecond. */ letGo(away: boolean, speed: number, end: () => void) {
-    if (let_go) return; let_go = true; const far = away ? wide - x : x; const ms = still() ? 1 : Math.max(120, Math.min(320, far / Math.max(0.9, Math.abs(speed) * 0.9))); const a = looks(x); const b = looks(away ? wide : 0); const o = { duration: ms, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'both' as const };
-    run([top.animate([a[0], b[0]], o), below?.animate([a[1], b[1]], o)], away ? () => { home(); } : tidy, end); const home = () => { top.style.visibility = 'hidden'; if (below) for (const l of ['translate', 'opacity', 'willChange'] as const) below.style[l] = ''; };
+/** The open page under the finger, with the one before it below. Put there as soon as the finger touches the edge, so that it has been drawn by the time the finger moves. */
+export function drag(top: HTMLElement, below: HTMLElement | null, tabs: Tabs) {
+  stop(); const wide = top.parentElement!.clientWidth; const solid = !!ground(top); const bar = barOf(top); const shade = solid ? shadeOf(top.parentElement!) : null; const mine = tabs.from !== tabs.to ? (tabs.to ? 'below' : 'top') : null; let x = 0; let let_go = false; let free: (() => void) | null = null;
+  const tidy = () => { bare(top, below, bar, shade); free?.(); free = null; }; layer(top, below, shade, solid && mine !== 'top' && !(tabs.from && tabs.to)); if (below) Object.assign(below.style, { visibility: 'visible', opacity: solid ? '' : '0.01' }); if (bar && mine === 'below') Object.assign(bar.style, { visibility: 'visible', opacity: solid ? '' : '0.01' });
+  const { upper, lower } = places(wide); type Look = { translate: string; opacity?: number }; const looks = (d: number): [Look, Look] => { const p = d / wide; return solid ? [upper(p), lower(p)] : [{ translate: across(d * 0.4), opacity: 1 - Math.min(1, p * 1.6) }, { translate: NONE, opacity: Math.max(0, p * 1.8 - 0.8) }]; };
+  const all = (d: number) => { const [a, b] = looks(d); return [[top, a], [below, b], [mine && bar, mine === 'top' ? a : b], [shade, { translate: NONE, ...shaded(d / wide) }]] as [HTMLElement | null, Look][]; };
+  const put = (d: number) => { free ??= busy(); x = Math.max(0, Math.min(wide, d)); for (const [e, k] of all(x)) stand(e, k); };
+  return { put, wide, at: () => x, /** `speed` in pixels a millisecond. It leaves the finger as fast as the finger went, so there is no jerk where it is let go. */ letGo(away: boolean, speed: number, end: () => void) {
+    if (let_go) return; let_go = true; const far = away ? wide - x : x; const v = Math.max(0.55, away ? speed : -speed); const ms = still() || !far ? 1 : Math.max(180, Math.min(360, (far / v) * 1.7)); const o = { duration: ms, easing: `cubic-bezier(0.25, ${Math.min(1, (v * ms * 0.25) / Math.max(1, far)).toFixed(3)}, 0.3, 1)`, fill: 'both' as const }; const to = all(away ? wide : 0);
+    run(all(x).map(([e, k], i) => e?.animate([k, to[i][1]] as Keyframe[], o)), () => { if (!away) tidy(); }, () => { if (away) { top.style.visibility = 'hidden'; stand(below, {}); stand(bar, {}); if (shade) shade.style.visibility = ''; } end(); });
   }, /** Once the page below is the open one. */ clear: tidy };
 }
 /** A page that slept comes back as it was: what it plays once, on opening, is not played again. */

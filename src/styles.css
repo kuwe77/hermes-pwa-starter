@@ -90,6 +90,9 @@ img, video { display: block; max-width: 100%; }
 .app > main { position: absolute; inset: 0; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 /* The pages on a phone, each in a layer of its own. One that lies under the open page keeps its size and its place, unseen. */
 .lay { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; } .lay[data-off] { position: absolute; inset: 0; } .lay[data-under] { visibility: hidden; } .lay[data-under] * { animation-play-state: paused !important; } .lay[data-pulled] :is(.chips, .crewline) { overflow: hidden !important; } .lay[data-wide], .whole { display: contents; }
+/* Every page is a sheet of its own to the phone's graphics chip, all the time: it is moved without being drawn anew, before a move or after it. The first page stays drawn under the others, so that it is there at once on the way back. */
+[data-solid] { overflow: clip; } main[data-solid], [data-solid] > .lay { background-color: inherit; } [data-solid] > .lay { will-change: translate; } [data-solid] > .lay:not(.base) { box-shadow: 0 0 44px rgb(0 0 0 / 0.2); } :root:not([data-kb]) [data-solid] > .lay.base[data-under] { visibility: visible; } [data-dock] { will-change: translate; }
+.shade { position: absolute; inset: 0; background: #000; opacity: 0; visibility: hidden; pointer-events: none; will-change: opacity; }
 /* A call lies over whatever page is open. */
 .over { position: fixed; inset: 0; height: var(--vh, 100dvh); z-index: 50; pointer-events: none; } .over > * { pointer-events: auto; }
 .screen { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
@@ -110,8 +113,8 @@ img, video { display: block; max-width: 100%; }
 .count.new { min-width: 11px; width: 11px; height: 11px; padding: 0; background: var(--accent); } [aria-current='page'] > .count.new { display: none; }
 .tabs .count { position: absolute; top: 3px; left: calc(50% + 5px); }
 .app[data-bare] .tabs, :root[data-kb] .tabs { display: none; } :root[data-kb] { --clear: 20px; }
-/* The tabs leave with the list and come back with it. */
-@media (max-width: 899px) { .tabs { transition: opacity 180ms, translate 260ms var(--ease); } :root:not([data-kb]) .app[data-bare] .tabs { display: grid; visibility: hidden; opacity: 0; translate: 0 20px; transition: opacity 120ms, translate 200ms var(--ease), visibility 0s 200ms; } }
+/* The tabs belong to the page they stand on: they stay where they are, and what opens over that page covers them (lib/slide.ts). */
+@media (max-width: 899px) { :root:not([data-kb]) .app[data-bare] .tabs { display: grid; visibility: hidden; } }
 .pad { padding: 14px var(--gut) 22px; }
 .col { max-width: 760px; margin: 0 auto; width: 100%; }
 .sect { margin-top: 30px; } .sect:first-child { margin-top: 0; }
@@ -325,8 +328,6 @@ dialog.sheet > .toasts { padding: 0; } @media (max-width: 899px) { dialog.sheet 
 .lim { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .lim + .lim { margin-top: 14px; } .lim > .sm { grid-column: 1 / -1; } .lim > b { font-weight: 620; } .lim[data-c] > :is(b, .sm:not(.muted)) { color: var(--bad-ink); }
 .meter { grid-column: 1 / -1; display: block; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; } .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--good); } .lim[data-c] .meter > i { background: var(--bad); }
 .limfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 8px; border-top: 1px solid var(--rule); }
-
-/* a chat on its way over the list, or off it again (lib/slide.ts) */
 
 /* ---- a download on its way ---- */
 .farring { flex: none; rotate: -90deg; overflow: visible; } .farring circle { fill: none; stroke: currentColor; stroke-width: 2.4; opacity: 0.24; } .farring circle + circle { opacity: 1; stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset 220ms linear; } .toast[data-far] { display: flex; align-items: center; gap: 10px; } .viewer .btn[data-far] { font-variant-numeric: tabular-nums; } .viewer .btn[data-far=''] { min-width: 118px; } .viewer .btn[data-far='ready'] { background: oklch(0.96 0.008 230); color: oklch(0.2 0.03 250); } .row[data-far] .num { font-variant-numeric: tabular-nums; }

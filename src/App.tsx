@@ -4,6 +4,7 @@ import { api, ApiFail, whenSignedOut } from './lib/api.ts';
 import { startDesign, usePart } from './lib/design.ts';
 import { forgetStays, hold } from './lib/place.ts';
 import { fromAlert, go, roomLeft, screenRoom, useHere, useWide, type Here } from './lib/router.ts';
+import { readPage } from './lib/shelf.ts';
 import { rise, sink } from './lib/slide.ts';
 import { connect, disconnect, forgetPhone, signedIn, useApp } from './lib/store.ts';
 import { fetchShell, restart } from './lib/shell.ts';
@@ -20,7 +21,7 @@ import { Scene, type View } from './ui/Scene.tsx';
 import { Chat, Past } from './screens/Chat.tsx';
 import { Inbox } from './screens/Inbox.tsx';
 import { Today } from './screens/Today.tsx';
-import { Files } from './screens/Files.tsx';
+import { Files, warmFiles } from './screens/Files.tsx';
 import { applyTheme, More, Search, Settings, Share, Usage } from './screens/More.tsx';
 import { CronPage, Crons } from './screens/Crons.tsx';
 import { FirstChat, front, holds } from './screens/Home.tsx';
@@ -62,11 +63,13 @@ export function App() {
   const here = useMemo(() => from && { ...from, url: known(all, from.url), trail: from.trail.map((s) => ({ ...s, u: known(all, s.u) })) }, [from, all]); const where = useMemo(() => here && { here, away: call }, [here, call]); const path = (here?.url ?? real.url).split('?')[0];
   // Back: everything where it was, before anything is painted.
   const room = useRef(() => {}); useLayoutEffect(() => { room.current(); hold(); }, [real]);
-  const enter = () => api<Me>('/api/me').then((m) => { signedIn(m); setDown(''); applyTheme(m.settings.theme); connect(); void refreshPush(m.vapidKey); setTimeout(() => void warm('today', () => api('/api/today')), 1500); if (location.pathname === '/pair') go('/', true); const now = updatedTo(); if (now && now === m.version) offer(`Updated to ${now}`, 'What is new', () => go('/update')); }, (e) => { if (e instanceof ApiFail && e.status === 401) useApp.setState({ signedOut: true }); else { setDown(e.message); if (useApp.getState().me) useApp.setState({ link: 'offline' }); } });
+  const enter = () => api<Me>('/api/me').then((m) => { signedIn(m); setDown(''); applyTheme(m.settings.theme); connect(); void refreshPush(m.vapidKey); setTimeout(() => void warm('today', () => api('/api/today')).then(warmFiles), 1500); if (location.pathname === '/pair') go('/', true); const now = updatedTo(); if (now && now === m.version) offer(`Updated to ${now}`, 'What is new', () => go('/update')); }, (e) => { if (e instanceof ApiFail && e.status === 401) useApp.setState({ signedOut: true }); else { setDown(e.message); if (useApp.getState().me) useApp.setState({ link: 'offline' }); } });
   useEffect(() => { whenSignedOut(() => { disconnect(); forgetPages(); forgetUpdate(); forgetStays(); forgetPhone(); useApp.setState({ signedOut: true, me: null }); }); void enter(); const h = (e: MessageEvent) => { if (e.data?.type !== 'open') return; const to = fromAlert(e.data.url, talking.topic); if ('go' in to) go(to.go); else if ('stay' in to) go(to.stay, true); else offer('This is about something else.', 'End call and open', () => go(to.ask, true)); }; navigator.serviceWorker?.addEventListener('message', h); return () => navigator.serviceWorker?.removeEventListener('message', h); }, []);
   useEffect(() => { if (!down) return; const t = setInterval(() => void enter(), 4000); return () => clearInterval(t); }, [down]);
   // A design picked on another device arrives here too.
   const design = me?.settings.design; useEffect(() => { if (design) followDesign(design); }, [design, path]);
+  // The chat under the finger is fetched from the phone's own shelf before the finger is up again.
+  useEffect(() => { const f = (e: TouchEvent) => { const m = /^\/t\/([^/?]+)/.exec((e.target as Element).closest?.('a')?.getAttribute('href') ?? ''); if (m) void readPage(decodeURIComponent(m[1])); }; document.addEventListener('touchstart', f, { passive: true }); return () => document.removeEventListener('touchstart', f); }, []);
   // iOS slides the page under the keyboard instead of resizing it; follow the visible area so the composer stays put.
   useEffect(() => { const v = window.visualViewport; if (!v) return; const f = () => { const h = document.documentElement; const full = Math.max(innerHeight, h.clientHeight); const r = roomLeft(v, full, screenRoom({ iosApp: (navigator as any).standalone === true && navigator.maxTouchPoints > 0, width: innerWidth, height: full, screenW: screen.width, screenH: screen.height }), !!document.activeElement?.matches('input, textarea, select, [contenteditable]')); if (!r) return; h.style.setProperty('--vh', `${r.vh}px`); h.style.setProperty('--kb', `${r.kb}px`); h.toggleAttribute('data-kb', r.typing); if (v.offsetTop) scrollTo(0, 0); }; f(); room.current = f; v.addEventListener('resize', f); v.addEventListener('scroll', f); const still = () => { if (scrollY) scrollTo(0, 0); }; addEventListener('scroll', still); return () => { removeEventListener('scroll', still); v.removeEventListener('resize', f); v.removeEventListener('scroll', f); }; }, []);
   if (out) return <><Welcome onIn={() => void enter()} /><Toasts /></>;

@@ -2,6 +2,15 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.6
+
+- Pages move in one smooth piece on an iPhone. A chat now comes in from the edge of the screen. Before, it could first be seen when it was already most of the way in.
+- Changing tabs no longer shows the page you left for a moment, and two pages never shine through each other.
+- Swiping back keeps the speed of your finger, without a stop and a jump. The page you go back to is already there when you touch the edge.
+- The bar with the tabs stays with the page it belongs to. It no longer disappears and comes back by itself.
+- Files opens with the files in it, a chat you choose there shows its newest files at once, and pictures you have already seen do not blink.
+- The message box shows the name of the model at once, instead of the word Model first.
+
 ## 0.8.5
 
 - Going back on an iPhone no longer shows an old page for a second or two first. This was the case in the app on your Home Screen. The page you came from is now really there, right under your finger, and if you let go early nothing changes.

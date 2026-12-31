@@ -10,6 +10,10 @@ export interface Model { model: string; provider: string; /** What Hermes calls 
 type Choice = Pick<Model, 'model' | 'provider'>;
 const E = encodeURIComponent; const LAST = 'models-last'; const KEEP = 5;
 const id = (m: Choice) => `${m.provider}/${m.model}`;
+/** What stood in the box of each chat last time, so that it does not first say "Model" and then change. */
+const SAID = 'models-said'; type Said = Choice & { level?: string }; let said1: Record<string, Said> | null = null;
+const allSaid = () => { if (!said1) try { said1 = JSON.parse(localStorage.getItem(SAID) ?? '{}') as Record<string, Said>; } catch { said1 = {}; } return said1!; };
+function keepSaid(topic: string, m: Said) { const all = allSaid(); const was = all[topic]; if (was && id(was) === id(m) && was.level === m.level) return; delete all[topic]; all[topic] = m; for (const k of Object.keys(all).slice(0, -60)) delete all[k]; try { localStorage.setItem(SAID, JSON.stringify(all)); } catch { /* private browsing: it says Model first */ } }
 /** A model's name as people say it, and what sets it apart from its twin: a bigger memory or a date. */
 export function spoken(model: string): { name: string; tag: string } {
   const tags: string[] = []; const off = (re: RegExp) => { m = m.replace(re, (_, t: string) => { tags.unshift(t.toUpperCase()); return ''; }); }; let m = model.split('/').pop()!;
@@ -49,8 +53,9 @@ export function ModelKey({ topicId, tight }: { topicId: string; /** Someone is t
       catch (e) { if (mine === taps.current) { toast((e as Error).message, true); if (was.current) put(was.current); was.current = null; reload(); } }
     });
   };
-  const level = data?.reasoning?.level; const deep = level && level !== 'none' ? levelName(level) : '';
-  const now = data?.current ?? (said ? { model: said, provider: '' } : null); const mark = now && maker(now); const say = now && spoken(now.model);
+  const old = data ? undefined : allSaid()[topicId]; useEffect(() => { if (data?.current) keepSaid(topicId, { model: data.current.model, provider: data.current.provider, level: data.reasoning?.level }); }, [data, topicId]);
+  const level = data ? data.reasoning?.level : old && (!said || said === old.model) ? old.level : undefined; const deep = level && level !== 'none' ? levelName(level) : '';
+  const now = data?.current ?? (said ? { model: said, provider: old?.model === said ? old.provider : '' } : old ?? null); const mark = now && maker(now); const say = now && spoken(now.model);
   return <><button ref={key} type="button" className="modelkey" data-tight={tight || undefined} aria-label={say ? `Model: ${`${say.name} ${say.tag}`.trim()}${level ? `. Reasoning: ${levelName(level)}` : ''}` : 'Model'} aria-haspopup="dialog" title="Change model or reasoning" {...press(() => { reload(); setOpen({ near: isWide() ? key.current!.getBoundingClientRect() : undefined }); })}>{mark ? <Logo name={mark} size={17} /> : <Cpu size={17} />}<span className="clip">{say?.name ?? 'Model'}</span>{say && deep && <span className="deep">{deep}</span>}<ChevronDown size={14} /></button>
     {open && <Sheet title="Model" near={open.near} onClose={() => setOpen(null)}>{!started ? <Empty title="Say something first">Then you can choose the model for this chat.</Empty> : !data ? (error ? <Trouble error={error} retry={reload} /> : <Skeleton rows={6} h={46} />) : !data.options.length ? <Empty title="No models to pick from">Hermes is not offering any right now.</Empty> : <Models topicId={topicId} offer={data} typeFirst={!!open.near} onThink={think} onPick={(m) => { setData((d) => d && { ...d, current: m }); setOpen(null); }} onClose={() => setOpen(null)} />}</Sheet>}</>;
 }

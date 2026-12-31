@@ -6,6 +6,7 @@ import { forgetQuotes } from './draft.ts';
 import { clearAlerts } from './push.ts';
 import { keepPage, keepStart, openShelf, pageOf, pathOf, readPage, readRest, readStart, wipeShelf } from './shelf.ts';
 import { MINE, moveTo } from './shell.ts';
+import { calm } from './slide.ts';
 
 /** `tail`: the newest moment a loaded page reached. Things pushed in live after it may have a gap before them. `stale`: drawn from this phone, and the computer has not answered yet. */
 export interface Feed { items: TimelineItem[]; before: number | null; loaded: boolean; error: string | null; tail?: number; stale?: boolean }
@@ -77,9 +78,9 @@ export async function loadFeed(id: string, older = false) {
   if (older && (!f?.before)) return;
   const mine = era;
   // An alert may have brought newer words to the phone than this page knows of.
-  if (!older) { const n = answered.get(id) ?? 0; openFeed(id); void readPage(id).then((p) => { const cur = get().feeds[id]; if (p && mine === era && n === (answered.get(id) ?? 0) && (!cur?.loaded || (p.items.at(-1)?.at ?? 0) > (cur.tail ?? 0))) settle(id, p, true); }); }
+  if (!older) { const n = answered.get(id) ?? 0; openFeed(id); void readPage(id).then(async (p) => { await calm(); const cur = get().feeds[id]; if (p && mine === era && n === (answered.get(id) ?? 0) && (!cur?.loaded || (p.items.at(-1)?.at ?? 0) > (cur.tail ?? 0))) settle(id, p, true); }); }
   try {
-    const p = await api<TimelinePage>(`${pathOf(id)}${older ? `?before=${f!.before}` : ''}`); if (mine !== era) return;
+    const p = await api<TimelinePage>(`${pathOf(id)}${older ? `?before=${f!.before}` : ''}`); await calm(); if (mine !== era) return;
     if (!older) { answered.set(id, (answered.get(id) ?? 0) + 1); keepPage(id, p); settle(id, p, false); return; }
     set((s) => {
       const cur = s.feeds[id];

@@ -4,23 +4,30 @@ import type { FileItem } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { useStay } from '../lib/place.ts';
 import { useParam } from '../lib/router.ts';
+import { calm } from '../lib/slide.ts';
 import { attempt, toast, useApp } from '../lib/store.ts';
 import { clock, day, dayKey, size, when } from '../lib/time.ts';
 import { Mark } from '../ui/Mark.tsx';
-import { Bar, Empty, keepPage, lastPage, Screen, Sheet, Skeleton, Trouble } from '../ui/kit.tsx';
+import { Bar, Empty, keepPage, lastPage, Screen, Sheet, Skeleton, Trouble, warm } from '../ui/kit.tsx';
+import { Thumb } from '../ui/Thumb.tsx';
 import { Viewer } from '../ui/Viewer.tsx';
 const K: [string, string][] = [['', 'All'], ['image', 'Photos'], ['video', 'Videos'], ['document', 'Documents'], ['page', 'Pages'], ['diagram', 'Diagrams'], ['link', 'Links'], ['audio', 'Audio']];
 const IC = { document: FileText, page: Globe, link: Link2, audio: AudioLines, diagram: Shapes } as Record<string, typeof FileText>;
 /** A list, and the question it answers. */
 interface Got { items: FileItem[]; before: number | null; of: string }
+/** Read before the page is opened, so that it does not open empty. */
+const FIRST = '/api/files?limit=60'; export const warmFiles = () => warm(`files ${FIRST}`, () => api<Omit<Got, 'of'>>(FIRST).then((r): Got => ({ ...r, of: FIRST })));
 export function Files() {
   const start = useParam('topic') ?? ''; const [kind, setKind] = useStay('files kind', ''); const [topic, setTopic] = useStay('files topic', start); const [q, setQ] = useStay('files words', ''); const [saved, setSaved] = useStay('files saved', false); const [err, setErr] = useState(''); const [open, setOpen] = useState<FileItem | null>(null); const [pick, setPick] = useState(false); const [n, setN] = useState(0); const topics = useApp((s) => s.topics);
   const url = (b?: number, limit = 60) => { const p = new URLSearchParams({ limit: String(limit) }); if (kind) p.set('kind', kind); if (topic) p.set('topicId', topic); if (q) p.set('q', q); if (saved) p.set('saved', '1'); if (b) p.set('before', String(b)); return `/api/files?${p}`; };
+  // Of what is picked, the newest are often on the phone already. They show while the Mac looks for the rest.
+  const here = (of: string): Got | null => { if (q || saved || (!kind && !topic)) return null; const all = lastPage<{ items: FileItem[] }>('folders') ?? lastPage<Got>(`files ${FIRST}`); const some = all?.items.filter((i) => (!topic || i.topicId === topic) && (!kind || i.kind === kind)).slice(0, 60); return some?.length ? { items: some, before: null, of } : null; };
   // The last list stands there at once, and what is new comes in behind it.
   const [got, setGot] = useStay<Got | null>('files', lastPage<Got>(`files ${url()}`)); const items = got?.items ?? null; const before = got?.before ?? null; const first = useRef(got);
   useEffect(() => { const c = new AbortController(); const of = url(); const t = setTimeout(() => {
     // Back on this page: as many as they had opened. The server gives 200 at most, so a longer list goes on where that one ends.
-    const old = first.current?.of === of ? first.current : null; const was = old ? null : lastPage<Got>(`files ${of}`); if (was) setGot(was); setErr(''); api<{ items: FileItem[]; before: number | null }>(url(undefined, old ? Math.min(200, Math.max(60, old.items.length)) : 60), { signal: c.signal }).then((r) => {
+    const old = first.current?.of === of ? first.current : null; const was = old ? null : lastPage<Got>(`files ${of}`) ?? here(of); if (was) setGot(was); setErr(''); api<{ items: FileItem[]; before: number | null }>(url(undefined, old ? Math.min(200, Math.max(60, old.items.length)) : 60), { signal: c.signal }).then(async (r) => {
+      await calm(); if (c.signal.aborted) return;
       first.current = null; if (!q) keepPage(`files ${of}`, { items: r.items, before: r.before, of } satisfies Got); const i = old && r.before ? old.items.findIndex((x) => x.id === r.items.at(-1)?.id) : -1; const below = i < 0 ? [] : old!.items.slice(i + 1); setGot({ items: [...r.items, ...below], before: below.length ? old!.before : r.before, of });
     }, (e) => { if (e.name !== 'AbortError') (first.current?.of ?? was?.of) === of ? toast(e.message, true) : setErr(e.message); }); }, q ? 250 : 0); return () => { clearTimeout(t); c.abort(); }; }, [kind, topic, q, saved, n]);
   const more = async () => { const of = got!.of; const r = await attempt(api<{ items: FileItem[]; before: number | null }>(url(before!))); if (r) setGot((x) => (x?.of === of && x.before === before ? { ...x, items: [...x.items, ...r.items.filter((i) => !x.items.some((y) => y.id === i.id))], before: r.before } : x)); };
@@ -33,5 +40,5 @@ export function Files() {
 }
 function Tiles({ l, open }: { l: FileItem[]; open: (f: FileItem) => void }) {
   const pics = l.filter((f) => (f.kind === 'image' || f.kind === 'video') && !f.missing); const rest = l.filter((f) => !pics.includes(f));
-  return <>{pics.length > 0 && <div className="grid">{pics.map((f) => <button key={f.id} className="pic" aria-label={`${f.name}, ${f.topicName ?? ''}, ${clock(f.at)}`} onClick={() => open(f)}><span className="tile"><img src={`/api/files/${f.id}/thumb?w=360`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />{f.kind === 'video' && <span className="pl"><Play size={20} fill="currentColor" /></span>}</span><span className="cap"><b className="clip">{f.topicName ?? 'No topic'}</b><time>{clock(f.at)}</time></span></button>)}</div>}{rest.length > 0 && <div className="list docs" style={{ marginTop: pics.length ? 10 : 0 }}>{rest.map((f) => { const I = IC[f.kind] ?? FileText; const inner = <><I size={22} color="var(--accent-ink)" /><span className="mid"><b className="clip">{f.name}</b><span className="sm muted clip">{[f.missing ? 'No longer on the computer' : size(f.size), f.topicName].filter(Boolean).join(', ')}</span></span><time className="xs muted">{when(f.at)}</time></>; return f.url ? <a key={f.id} className="row" href={f.url} target="_blank" rel="noopener noreferrer">{inner}</a> : f.missing ? <div key={f.id} className="row" style={{ opacity: 0.6 }}>{inner}</div> : <button key={f.id} className="row" onClick={() => open(f)}>{inner}</button>; })}</div>}</>;
+  return <>{pics.length > 0 && <div className="grid">{pics.map((f) => <button key={f.id} className="pic" aria-label={`${f.name}, ${f.topicName ?? ''}, ${clock(f.at)}`} onClick={() => open(f)}><span className="tile"><Thumb id={f.id} onBad={(el) => { el.style.display = 'none'; }} />{f.kind === 'video' && <span className="pl"><Play size={20} fill="currentColor" /></span>}</span><span className="cap"><b className="clip">{f.topicName ?? 'No topic'}</b><time>{clock(f.at)}</time></span></button>)}</div>}{rest.length > 0 && <div className="list docs" style={{ marginTop: pics.length ? 10 : 0 }}>{rest.map((f) => { const I = IC[f.kind] ?? FileText; const inner = <><I size={22} color="var(--accent-ink)" /><span className="mid"><b className="clip">{f.name}</b><span className="sm muted clip">{[f.missing ? 'No longer on the computer' : size(f.size), f.topicName].filter(Boolean).join(', ')}</span></span><time className="xs muted">{when(f.at)}</time></>; return f.url ? <a key={f.id} className="row" href={f.url} target="_blank" rel="noopener noreferrer">{inner}</a> : f.missing ? <div key={f.id} className="row" style={{ opacity: 0.6 }}>{inner}</div> : <button key={f.id} className="row" onClick={() => open(f)}>{inner}</button>; })}</div>}</>;
 }

@@ -55,7 +55,7 @@
   .cdock { position: absolute; z-index: 5; inset: auto 0 0; display: grid; grid-template-columns: 1fr 1fr 76px 1fr 1fr; height: calc(var(--tabs) + max(calc(var(--bot) - 8px), 6px)); padding-bottom: max(calc(var(--bot) - 8px), 6px); background: var(--surface); box-shadow: 0 -1px 0 var(--rule); }
   .cdock a { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--muted); text-decoration: none; font-size: var(--t-xs); font-weight: 600; line-height: 1.15; } .cdock a[aria-current] { color: var(--accent-ink); font-weight: 720; } .cdock a[aria-current] svg { fill: var(--accent-soft); } .cdock .count { position: absolute; top: 3px; left: calc(50% + 6px); }
   .ring { width: 62px; height: 62px; border-radius: 20px; background: var(--ask); color: var(--on-ask); display: grid; place-items: center; justify-self: center; margin-top: -18px; box-shadow: var(--lift); transition: scale 160ms var(--ease); } .ring:active { scale: 0.94; }
-  .app[data-bare] .cdock, &[data-kb] .cdock { display: none; } &[data-kb] .compose { padding-bottom: 8px; } .withbench { display: contents; }
+  .app[data-bare] .cdock { visibility: hidden; } &[data-kb] .cdock { display: none; } &[data-kb] .compose { padding-bottom: 8px; } .withbench { display: contents; }
 
   /* a chat */
   .feed { background: var(--ground); border-radius: 22px 22px 0 0; mask-image: none; padding-inline: 14px; --low: var(--comp, 62px); }

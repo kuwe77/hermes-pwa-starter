@@ -7,6 +7,7 @@ import { Strokes } from './Mark.tsx';
 import { Ring } from './Far.tsx';
 import { back } from '../lib/router.ts';
 import { beforeRestart, hold } from '../lib/shell.ts';
+import { calm } from '../lib/slide.ts';
 import { onLive, useApp } from '../lib/store.ts';
 
 export function Bar({ title, sub, parent, children, lead }: { title: ReactNode; sub?: ReactNode; parent?: string; children?: ReactNode; lead?: ReactNode }) {
@@ -69,8 +70,8 @@ export async function warm<T>(keep: string, fn: () => Promise<T>) { if (!kept.ha
 export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], keep?: string) {
   type Got = { of?: string; data: T | null; error: string | null; fresh: boolean }; const start = (): Got => ({ of: keep, data: (keep ? (kept.get(keep) as T) : null) ?? null, error: null, fresh: false });
   const [got, setGot] = useState<Got>(start); const [n, setN] = useState(0); const edits = useRef(0); const cur = (g: Got) => (g.of === keep ? g : start()); const { data, error, fresh } = cur(got);
-  useEffect(() => { let on = true; const mine = era; const was = edits.current; fn().then((d) => {
-    if (mine !== era) return; if (was !== edits.current) { if (on) setN((x) => x + 1); return; } // changed here meanwhile, so this answer is older than what is shown
+  useEffect(() => { let on = true; const mine = era; const was = edits.current; fn().then(async (d) => {
+    await calm(); if (mine !== era) return; if (was !== edits.current) { if (on) setN((x) => x + 1); return; } // changed here meanwhile, so this answer is older than what is shown
     if (keep) kept.set(keep, d); if (on) setGot({ of: keep, data: d, error: null, fresh: true }); }, (e) => { if (on) setGot((g) => ({ ...cur(g), error: e.message })); }); return () => { on = false; }; }, [...deps, n]);
   const setData = (v: T | null | ((was: T | null) => T | null)) => { edits.current++; setGot((g) => { const c = cur(g); const next = typeof v === 'function' ? (v as (was: T | null) => T | null)(c.data) : v; if (keep && next) kept.set(keep, next); return { ...c, data: next }; }); };
   return { data, error, fresh, setData, reload: () => setN((x) => x + 1) };
