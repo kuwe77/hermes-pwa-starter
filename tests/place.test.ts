@@ -7,12 +7,12 @@ import { renderToStaticMarkup as draw } from 'react-dom/server';
 const g = globalThis as any; const put = (k: string, value: unknown) => Object.defineProperty(g, k, { configurable: true, writable: true, value });
 /** One scrolling page, a history that works, and nothing else. */
 class Box { scrollTop = 0; scrollLeft = 0; clientHeight = 800; children: Box[] = []; items: { id: string; y: number }[] = []; full: number; feed: boolean; constructor(full: number, feed = false) { this.full = full; this.feed = feed; }
-  under = false; get scrollHeight() { return this.full; } closest(s: string) { return s === '[data-under]' && this.under ? {} : null; } matches(s: string) { return s === '.scroll' || (s === '.feed' && this.feed); }
+  under = false; get scrollHeight() { return this.full; } closest(s: string) { return s === '.lay[data-off]' && this.under ? {} : null; } matches(s: string) { return s === '.scroll' || (s === '.feed' && this.feed); }
   getBoundingClientRect() { return { top: 100, bottom: 900 }; }
   item = (i: { id: string; y: number }) => ({ dataset: { re: i.id }, getBoundingClientRect: () => ({ top: 100 + i.y - this.scrollTop, bottom: 200 + i.y - this.scrollTop }) });
   querySelectorAll() { return this.items.map(this.item); } querySelector(s: string) { const i = this.items.find((x) => s.includes(`"${x.id}"`)); return i ? this.item(i) : null; } }
 let shown: Box[] = []; let watchers: (() => void)[] = []; const heard = new Map<string, Set<(e?: unknown) => void>>();
-put('document', { ...g.document, querySelectorAll: (s: string) => (s.startsWith('[data-under]') ? shown.filter((b) => b.under) : shown), querySelector: () => ({}) }); put('CSS', { escape: (s: string) => s });
+put('document', { ...g.document, querySelectorAll: (s: string) => (s.startsWith('.lay.base[data-off]') ? shown.filter((b) => b.under) : shown), querySelector: () => ({}) }); put('CSS', { escape: (s: string) => s });
 class Watch { f: () => void; constructor(f: () => void) { this.f = f; } observe() { watchers.push(this.f); } disconnect() { watchers = watchers.filter((x) => x !== this.f); } }
 put('ResizeObserver', Watch); put('MutationObserver', Watch);
 put('addEventListener', (n: string, f: () => void) => { if (!heard.has(n)) heard.set(n, new Set()); heard.get(n)!.add(f); }); put('removeEventListener', (n: string, f: () => void) => heard.get(n)?.delete(f));

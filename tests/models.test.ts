@@ -1,9 +1,7 @@
 import './browser.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createElement as h } from 'react';
-import { renderToStaticMarkup as draw } from 'react-dom/server';
-const { levelName, maker, services, spoken } = await import('../src/ui/Models.tsx'); const { Stack } = await import('../src/ui/Stack.tsx');
+const { levelName, maker, services, spoken } = await import('../src/ui/Models.tsx');
 const m = (provider: string, name: string, ...l: string[]) => l.map((model) => ({ model, provider, name, label: `${model} (${name})` }));
 
 test('a model is called by its name, and twins stay apart', () => {
@@ -20,8 +18,4 @@ test('a thinking level has a plain name, and a short one for the phone', () => {
 });
 test('each service has its own mark, and an unknown one none', () => {
   assert.deepEqual([maker({ model: 'gpt-6.3-astra' }), maker({ provider: 'openai-codex' }), maker({ provider: 'anthropic' }), maker({ provider: 'openrouter', model: 'claude-opus-5-6' }), maker({ provider: 'deepseek' }), maker({ provider: 'zai', model: 'glm-5' })], ['ChatGPT', 'ChatGPT', 'Claude', 'OpenRouter', 'DeepSeek', '']);
-});
-test('a chat opened straight from an alert does not draw the list behind it', () => {
-  const page = (wide: boolean, chat: string | null) => draw(h(Stack, { wide, chat, list: 'LIST', beside: 'SIDE', rest: 'REST' }));
-  assert.equal(page(false, 'CHAT'), 'CHAT'); assert.equal(page(false, null), '<div class="base">LIST</div>'); assert.equal(page(true, 'CHAT'), 'SIDECHAT'); assert.equal(page(true, null), 'SIDEREST');
 });

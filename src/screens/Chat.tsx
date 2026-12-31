@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Archive, ArrowDown, ArrowUp, BellOff, BookText, Bookmark, CalendarClock, Camera, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, CornerUpLeft, Download, FileText, Images, Folder, FolderOpen, Info, Languages, Mic, MoreHorizontal, NotebookPen, PanelRight, Phone, Pin, Play, Plus, RotateCcw, Shapes, SquarePen, Trash2, X, Zap } from 'lucide-react';
 import type { FileItem, Bot, MediaItem, Message, TimelineItem, TimelinePage, ToolStep, Topic } from '../../shared/types.ts';
@@ -19,7 +19,7 @@ import { CardView } from '../ui/CardView.tsx';
 import { picksItself } from '../lib/mic.ts';
 import { MicSheet } from '../ui/MicPick.tsx';
 import { Ring, useFar } from '../ui/Far.tsx';
-import { Bar, Confirm, copy, Empty, offer, press, Sheet, Skeleton, Switch, Trouble, useGrow, useLoad, useNow } from '../ui/kit.tsx';
+import { Bar, Confirm, copy, Empty, offer, press, Sheet, Skeleton, Switch, Trouble, Under, useGrow, useLoad, useNow } from '../ui/kit.tsx';
 import { Wave } from '../ui/Wave.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
 import { Media } from '../ui/Media.tsx';
@@ -38,7 +38,7 @@ function useEnd(items: unknown, loaded: unknown) {
   useLayoutEffect(() => { const b = box.current; if (!b) return; if (items && late.current) { late.current = false; if (!returned(true)) stick.current = true; } if (older.current) { b.scrollTop += b.scrollHeight - prevH.current; older.current = false; } else if (stick.current) toEnd(); }, [items, toEnd]);
   useEffect(() => { const b = box.current; if (!b) return; const ro = new ResizeObserver(() => { if (stick.current) toEnd(); }); ro.observe(b); if (b.firstElementChild) ro.observe(b.firstElementChild); return () => ro.disconnect(); }, [toEnd, loaded]);
   /** Call on scroll. Returns how far the end is. */
-  const moved = (more: (() => Promise<unknown>) | null) => { const b = box.current!; const gap = b.scrollHeight - b.scrollTop - b.clientHeight; stick.current = gap < 90; if (b.scrollTop < 500 && more && !older.current) { older.current = true; prevH.current = b.scrollHeight; void more().then(() => setTimeout(() => { older.current = false; }, 400)); } return gap; };
+  const moved = (more: (() => Promise<unknown>) | null) => { const b = box.current; if (!b) return 0; /* put to sleep under another page */ const gap = b.scrollHeight - b.scrollTop - b.clientHeight; stick.current = gap < 90; if (b.scrollTop < 500 && more && !older.current) { older.current = true; prevH.current = b.scrollHeight; void more().then(() => setTimeout(() => { older.current = false; }, 400)); } return gap; };
   return { box, stick, toEnd, moved };
 }
 export function Chat({ id }: { id: string }) { const sid = useParam('session'); const at = useParam('at'); return sid || at ? <Past key={`${sid}|${at}`} topicId={id} sid={sid} /> : <Room id={id} />; }
@@ -69,18 +69,18 @@ function Room({ id }: { id: string }) {
   useLayoutEffect(() => { openFeed(id); }, [id]);
   // Back to this same chat from this same chat: nothing is drawn anew, so say here whether they had left it at the end.
   const entry = useEntry(); useLayoutEffect(() => { if (!returned()) return; stick.current = !returned(true); if (stick.current) toEnd(); }, [entry, toEnd]); useEffect(() => { void loadFeed(id); void loadTurn(id); }, [id]);
-  const count = feed?.items.length ?? 0; const lastKey = count && !feed!.stale ? key(feed!.items[count - 1]) : '';
-  useEffect(() => { if (!lastKey) return; const mark = () => { if (document.visibilityState === 'visible') void api(`/api/topics/${E(id)}/read`, { method: 'POST' }).catch(() => {}); }; mark(); document.addEventListener('visibilitychange', mark); return () => document.removeEventListener('visibilitychange', mark); }, [id, lastKey]);
+  /* Lying under another page it has not been read. */ const under = useContext(Under); const count = feed?.items.length ?? 0; const lastKey = count && !feed!.stale ? key(feed!.items[count - 1]) : '';
+  useEffect(() => { if (!lastKey || under) return; const mark = () => { if (document.visibilityState === 'visible') void api(`/api/topics/${E(id)}/read`, { method: 'POST' }).catch(() => {}); }; mark(); document.addEventListener('visibilitychange', mark); return () => document.removeEventListener('visibilitychange', mark); }, [id, lastKey, under]);
   // From an alert: bring that card into view once, then leave the scroll alone.
   const want = useCardParam(); const shown = useRef('');
-  useEffect(() => { if (!want || shown.current === want || !feed?.loaded || returned()) return; const el = document.getElementById(`card-${want}`); if (!el) return; shown.current = want; stick.current = false; el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }, [want, feed]);
+  useEffect(() => { if (!want || shown.current === want || !feed?.loaded || returned()) return; const el = box.current?.querySelector<HTMLElement>(`#${CSS.escape(`card-${want}`)}`); if (!el) return; shown.current = want; stick.current = false; el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }, [want, feed]);
   const items = useRef(feed?.items); items.current = feed?.items; const find = useCallback((re: Re) => { stick.current = false; seek(items.current ?? [], re); }, [stick]);
   /** Straight to typing, and in the same breath as the touch: iOS only brings the keyboard up then. A question Hermes is waiting on has its own box, and only that one reaches Hermes now. */
   const reply = useCallback((k: string) => {
     const i = items.current?.find((x) => key(x) === k); if (!i) return;
-    const own = i.type === 'card' && i.card.source === 'question' && i.card.state === 'open' && i.card.reply ? document.getElementById(`card-${k}`)?.querySelector<HTMLTextAreaElement>('.replybox textarea') : null;
-    if (!own) flushSync(() => edit(id, { re: reOf(i, whoIn(useApp.getState().topics?.find((t) => t.id === id))) })); (own ?? document.querySelector<HTMLTextAreaElement>('.compose form textarea'))?.focus();
-  }, [id]);
+    const own = i.type === 'card' && i.card.source === 'question' && i.card.state === 'open' && i.card.reply ? box.current?.querySelector<HTMLTextAreaElement>(`#${CSS.escape(`card-${k}`)} .replybox textarea`) : null;
+    if (!own) flushSync(() => edit(id, { re: reOf(i, whoIn(useApp.getState().topics?.find((t) => t.id === id))) })); (own ?? box.current?.closest('.chat')?.querySelector<HTMLTextAreaElement>('.compose form textarea'))?.focus();
+  }, [id, box]);
   const mark = useSwipe(box, reply, !ready || !!topic);
   const onScroll = () => setAway(moved(feed?.before ? () => loadFeed(id, true) : null) > 500);
   if (ready && !topic) return <section className="screen"><Bar title="Not found" parent="/" /><Empty title="That topic is not here">It may have been removed from Hermes.</Empty></section>;

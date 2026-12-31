@@ -120,14 +120,15 @@ function Places({ path }: { path: string }) {
   const places = usePlaces(); const all: [LucideIcon, string, string, string, boolean?][] = [[LayoutGrid, 'Overview', 'The team and your computer', '/more'], ...places.slice(0, -1), [Plug, 'Plugins', 'What Hermes can use', '/plugins'], ...places.slice(-1)];
   return <section className="screen"><header className="bar" data-root=""><h1>More</h1></header><div className="scroll"><nav className="mrows" aria-label="More" data-walk="">{all.map(([I, l, h, to, bad]) => <a key={to} data-stop="" aria-current={path.startsWith(to) || (to === '/plugins' && path === '/marketplace') ? 'page' : undefined} {...link(to)}><I size={21} strokeWidth={1.8} /><span><b>{l}</b><span className="sm muted clip" data-bad={bad || undefined}>{h}</span></span></a>)}</nav></div></section>;
 }
-function RoomFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Frame) {
+const First = () => <Room />;
+function RoomFrame({ path, topic, wide, banner, bare, waiting }: Frame) {
   useKeep();
   // The page sits at the same spot in both layouts, so turning the phone never throws away what is open on it.
   // A bot's page opens from the chats and from More, so it keeps the list they came from.
   const was = useRef<Side>('chats'); const now = sideOf(path, topic); const side: Side = now ?? (was.current || 'chats'); was.current = side;
   return <div className="app room" data-note={banner ? true : undefined} data-bare={bare || undefined} data-col={wide && side ? '' : undefined}>{wide && banner}
     {wide && <Rail path={path} topic={topic} waiting={waiting} chats={side === 'chats'} />}{wide && side && <aside className="rside">{side === 'more' ? <Places path={path} /> : <Room topic={topic} path={path} desk />}</aside>}
-    <main>{!wide && banner}{page ?? <Stack wide={wide} chat={chat} rest={waiting ? <Asks beside /> : <Day />} list={<Room />} />}</main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
+    <main>{!wide && banner}<Stack wide={wide} rest={waiting ? <Asks beside /> : <Day />} list={First} /></main>{!wide && <Dock path={path} topic={topic} waiting={waiting} />}</div>;
 }
 
 /** Everything waiting on them: the first one is open to answer, the rest wait behind it as lines. */

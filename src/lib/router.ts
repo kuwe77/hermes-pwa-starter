@@ -1,18 +1,43 @@
-import { useSyncExternalStore, type MouseEvent } from 'react';
-import { arrive, entryNow, leave } from './place.ts';
-const subs = new Set<() => void>();
-/** Every entry in the history has a name of its own and knows how many of ours lie under it. */
-const entry = () => (globalThis.history?.state ?? {}) as { k?: string; d?: number }; let n = 0; const named = () => `${Date.now().toString(36)}.${n++}`;
-if (globalThis.history) { history.scrollRestoration = 'manual'; if (!entry().k) history.replaceState({ k: named(), d: 0 }, ''); arrive(entry().k!, false); }
-/** The last move was a press in the app. A swipe from the edge, or the browser's own Back, brings its own picture, so nothing here moves as well. */
-let pressed = false; let asked = false; export const byPress = () => pressed;
-const tell = () => subs.forEach((f) => f());
-addEventListener('popstate', (e) => { pressed = asked && !(e as (PopStateEvent & { hasUAVisualTransition?: boolean }) | undefined)?.hasUAVisualTransition; asked = false; leave(); if (!entry().k) history.replaceState({ k: named(), d: 0 }, ''); arrive(entry().k!, true); tell(); });
-export function go(to: string, replace = false) { if (to === location.pathname + location.search) return; pressed = true; leave(); const { k = named(), d = 0 } = entry(); const at = replace ? { k, d } : { k: named(), d: d + 1 }; replace ? history.replaceState(at, '', to) : history.pushState(at, '', to); arrive(at.k, false); tell(); }
+import { useContext, useSyncExternalStore, type MouseEvent } from 'react';
+import { arrive, At, entryNow, leave } from './place.ts';
+const subs = new Set<() => void>(); const tell = () => { here = look(way); subs.forEach((f) => f()); };
+/** A page they were on before this one. */
+export interface Step { k: string; u: string }
+/** How they got here: deeper in, back out, another page in the same place, or on the browser's own account, which brings its own picture. */
+export type Way = 'in' | 'out' | 'swap' | 'none';
+/** Where they are, and every page that lies under it. A new one each time they move. */
+export interface Here { k: string; url: string; trail: Step[]; way: Way }
+/** Every entry in the history has a name of its own and knows which of ours lie under it. */
+const entry = () => (globalThis.history?.state ?? {}) as { k?: string; d?: number; l?: Step[] }; let n = 0; const named = () => `${Date.now().toString(36)}.${n++}`; const MOST = 40;
+const at = () => location.pathname + location.search;
+/** From the Home Screen of an iPhone the way back is kept here, in one single entry of the browser's. With entries of its own, iOS answers a swipe from the edge with a photo of the page as it once was, and holds that up for a second or two before the real page shows. There is no Back button there that would miss them. */
+export const ownBack = () => (globalThis.navigator as { standalone?: boolean } | undefined)?.standalone === true;
+let way: Way = 'none'; let asked = false; const look = (w: Way): Here => ({ k: entryNow(), url: at(), trail: entry().l ?? [], way: w });
+if (globalThis.history) { history.scrollRestoration = 'manual'; if (!entry().k) history.replaceState({ k: named(), d: 0, l: [] }, ''); arrive(entry().k!, false); }
+let here: Here = look('none');
+addEventListener('popstate', (e) => { way = asked && !(e as (PopStateEvent & { hasUAVisualTransition?: boolean }) | undefined)?.hasUAVisualTransition ? 'out' : 'none'; asked = false; leave(); if (!entry().k) history.replaceState({ k: named(), d: 0, l: [] }, ''); arrive(entry().k!, true); tell(); });
+/** The same page, only with another card pointed out on it. */
+export const plain = (u: string) => { const [p, q = ''] = u.split('?'); const x = new URLSearchParams(q); x.delete('card'); return `${p}?${x}`; };
+function step(to: string, replace: boolean, w: Way) {
+  if (to === at()) return; /* Nothing leads back into a call: what is opened from there takes its place. */ if (plain(to) === plain(at()) || at().startsWith('/call/')) replace = true;
+  way = w; leave(); const { k = named(), d = 0, l = [] } = entry(); const s = replace ? { k, d, l } : { k: named(), d: d + 1, l: [...l, { k, u: at() }].slice(-MOST) };
+  replace || ownBack() ? history.replaceState(s, '', to) : history.pushState(s, '', to); arrive(s.k, false); tell();
+}
+export const go = (to: string, replace = false) => step(to, replace, replace ? 'swap' : 'in');
 /** Back to where they came from; opened from a notification there is nowhere, so use the parent. */
-export function back(parent = '/') { if ((entry().d ?? 0) > 0) { asked = true; history.back(); } else go(parent, true); }
-export const usePath = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => location.pathname + location.search, () => location.pathname + location.search);
-export const useEntry = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, entryNow, entryNow);
+export function back(parent = '/') {
+  const { d = 0, l = [] } = entry(); const to = l.at(-1);
+  if (ownBack() && to) { way = 'out'; leave(); history.replaceState({ k: to.k, d: l.length - 1, l: l.slice(0, -1) }, '', to.u); arrive(to.k, true); tell(); return; }
+  // Entries from before the app kept its own are still the browser's.
+  if (d > 0 && !(ownBack() && entry().l)) { asked = true; history.back(); return; }
+  step(parent, true, 'out');
+}
+const hear = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+/** What Back leads to. */
+export const under = () => entry().l?.at(-1)?.u;
+export const useHere = () => useSyncExternalStore(hear, () => here, () => here);
+export const usePath = () => { const own = useContext(At)?.url; const now = () => own ?? at(); return useSyncExternalStore(hear, now, now); };
+export const useEntry = () => { const own = useContext(At)?.entry; const now = () => own ?? entryNow(); return useSyncExternalStore(hear, now, now); };
 export const link = (to: string) => ({ href: to, onClick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(to); } });
 
 export const useParam = (name: string) => new URLSearchParams(usePath().split('?')[1] ?? '').get(name);

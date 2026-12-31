@@ -2,6 +2,14 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.5
+
+- Going back on an iPhone no longer shows an old page for a second or two first. This was the case in the app on your Home Screen. The page you came from is now really there, right under your finger, and if you let go early nothing changes.
+- The page you go back to is as you left it: same place, same filter, same words in the search box. Nothing loads again.
+- Every page now moves the same way: one step further slides in, and the tabs at the bottom change over. If your phone is set to less motion, pages only fade.
+- When you hang up, you are back on the page you called from.
+- Files opened from a chat has a Back button to that chat.
+
 ## 0.8.4
 
 - Chats from a Telegram group now have real names. Before, a topic you had not named in the settings was called "Topic 4400". The app now shows the title Hermes gave the chat, and changes to the topic's own name from Telegram after the next message you send there in Telegram.

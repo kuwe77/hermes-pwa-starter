@@ -88,8 +88,10 @@ img, video { display: block; max-width: 100%; }
 /* ---- frame ---- */
 .app { position: relative; height: var(--vh, 100dvh); }
 .app > main { position: absolute; inset: 0; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-/* The list on a phone. Under a chat it keeps its size and its place, unseen. */
-.base { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; } .base[data-under] { position: absolute; inset: 0; visibility: hidden; } .base[data-under] * { animation-play-state: paused !important; }
+/* The pages on a phone, each in a layer of its own. One that lies under the open page keeps its size and its place, unseen. */
+.lay { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; } .lay[data-off] { position: absolute; inset: 0; } .lay[data-under] { visibility: hidden; } .lay[data-under] * { animation-play-state: paused !important; } .lay[data-pulled] :is(.chips, .crewline) { overflow: hidden !important; } .lay[data-wide], .whole { display: contents; }
+/* A call lies over whatever page is open. */
+.over { position: fixed; inset: 0; height: var(--vh, 100dvh); z-index: 50; pointer-events: none; } .over > * { pointer-events: auto; }
 .screen { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; min-width: 0; height: 100%; }
 /* What scrolls fades out under the title and under the tabs, instead of being cut. */
 .screen > .scroll { padding-bottom: var(--clear); scroll-padding: 24px 0 var(--clear); mask-image: linear-gradient(#0000 0, #000 16px, #000 calc(100% - var(--clear) + 8px), #0000 calc(100% - var(--under) - var(--tabs) + 28px)); scrollbar-width: none; } .screen > .scroll::-webkit-scrollbar { display: none; }
@@ -325,7 +327,6 @@ dialog.sheet > .toasts { padding: 0; } @media (max-width: 899px) { dialog.sheet 
 .limfoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0 8px; border-top: 1px solid var(--rule); }
 
 /* a chat on its way over the list, or off it again (lib/slide.ts) */
-.slidein { z-index: 6; box-shadow: 0 0 44px rgb(0 0 0 / 0.2); } .slideoff { position: absolute; inset: 0; z-index: 6; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); pointer-events: none; box-shadow: 0 0 44px rgb(0 0 0 / 0.2); } .slideoff * { animation-delay: -9s !important; animation-play-state: paused !important; transition: none !important; }
 
 /* ---- a download on its way ---- */
 .farring { flex: none; rotate: -90deg; overflow: visible; } .farring circle { fill: none; stroke: currentColor; stroke-width: 2.4; opacity: 0.24; } .farring circle + circle { opacity: 1; stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset 220ms linear; } .toast[data-far] { display: flex; align-items: center; gap: 10px; } .viewer .btn[data-far] { font-variant-numeric: tabular-nums; } .viewer .btn[data-far=''] { min-width: 118px; } .viewer .btn[data-far='ready'] { background: oklch(0.96 0.008 230); color: oklch(0.2 0.03 250); } .row[data-far] .num { font-variant-numeric: tabular-nums; }
@@ -434,7 +435,7 @@ dialog.sheet.jump { width: min(620px, 100% - 32px); margin: 12vh auto auto; bord
 .upd .up-bar { position: absolute; inset: auto 18px 8px; width: auto; max-width: none; height: 4px; } .upd:has(.up-bar) { padding: 8px 18px 17px; }
 :root[data-kb] .upd { display: none; }
 .screen:has(> .upd) > .scroll { padding-bottom: calc(var(--clear) + 70px); scroll-padding-bottom: calc(var(--clear) + 70px); } .cside:has(> .upd) > .scroll.scroll { padding-bottom: 88px; }
-@media (max-width: 899px) { :root:not([data-kb]) .app:has(.base:not([data-under]) .upd) ~ .toasts { bottom: calc(var(--clear) + 66px); } }
+@media (max-width: 899px) { :root:not([data-kb]) .app:not([inert]):has(.base:not([data-off]) .upd) ~ .toasts { bottom: calc(var(--clear) + 66px); } }
 @media (max-width: 359px) { .upd { inset-inline: 10px; padding-left: 15px; } }
 .upd { container-type: inline-size; } @container (max-width: 325px) { .up-is { display: none; } }
 @media (min-width: 900px) { .upd { inset: auto 12px 12px; max-width: none; min-height: 58px; border-radius: 18px; padding-left: 16px; } :is(.screen, .cside):has(> .upd) > .scroll { mask-image: linear-gradient(#0000 0, #000 16px, #000 calc(100% - 92px), #0000 calc(100% - 44px)); } }

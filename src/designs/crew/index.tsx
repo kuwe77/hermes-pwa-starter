@@ -6,7 +6,7 @@ import type { Bot, Card, Cron, Topic } from '../../../shared/types.ts';
 import { api } from '../../lib/api.ts';
 import { register } from '../../lib/design.ts';
 import { returned } from '../../lib/place.ts';
-import { go, link, useCardParam, usePath } from '../../lib/router.ts';
+import { go, link, useCardParam, usePath, useWide } from '../../lib/router.ts';
 import { useApp } from '../../lib/store.ts';
 import { clock, took, when } from '../../lib/time.ts';
 import { asks, FirstChat, front, HomeKeys, isHere, NewChat, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
@@ -73,14 +73,16 @@ function Floor() {
 }
 
 const NAV: [string, string, LucideIcon][] = [['/', 'Crew', Users], ['/inbox', 'Needs you', Hand], ['/today', 'Today', Sun], ['/more', 'More', Menu]];
-function CrewFrame({ path, topic, wide, banner, bare, waiting, chat, page }: Frame) {
+const First = () => <section className="screen chome"><header className="bar" data-root=""><h1>Hermes</h1><LimitsKey /><HomeKeys call={false} /></header><div className="scroll"><Stage size={118} /><Shelf /><div className="sheetlet"><TellHermes /><Floor /></div></div><UpdateBar /></section>;
+function Benched({ id, children }: { id: string; children: ReactNode }) { const wide = useWide(); return <div className="withbench">{children}{wide && <Bench key={id} id={id} />}</div>; }
+const dress = (page: ReactNode, url: string) => { const id = /^\/t\/([^/?]+)/.exec(url)?.[1]; return id ? <Benched id={decodeURIComponent(id)}>{page}</Benched> : page; };
+function CrewFrame({ path, topic, wide, banner, bare, waiting, page }: Frame) {
   const fresh = useNews();
   const tab = (to: string, l: string, I: LucideIcon) => <a key={to} aria-current={isOn(to, path, topic) || (to === '/more' && !wide && path.startsWith('/files')) ? 'page' : undefined} {...link(to)}><I size={wide ? 22 : 25} strokeWidth={1.9} />{l}{to === '/inbox' && waiting > 0 && <span className="count">{many(waiting)}</span>}{to === '/more' && fresh && <span className="count new"><span className="vh">Update ready</span></span>}</a>;
   // The page sits at the same spot in both layouts, so turning the phone never throws away what is open on it.
   return <div className="app crew" data-note={banner ? true : undefined} data-bare={bare || undefined}>{wide && banner}
     {wide && <aside className="cside"><div><header className="bar" data-root=""><h1>Hermes</h1><HomeKeys /></header><LimitsKey /></div><div className="scroll"><Stage size={92} /><nav className="cnav" aria-label="Main">{[...NAV.slice(0, 3), ['/files', 'Files', FilesIcon] as (typeof NAV)[0], NAV[3]].map((x) => tab(...x))}</nav><Shelf />{(topic || page) && <RoomList topic={topic} />}</div><UpdateBar /></aside>}
-    <main>{!wide && banner}{page ?? <Stack wide={wide} chat={chat && <div className="withbench">{chat}{wide && <Bench key={topic} id={topic!} />}</div>} rest={<section className="screen"><div /><div className="scroll"><div className="pad"><TellHermes /><Floor /></div></div></section>}
-      list={<section className="screen chome"><header className="bar" data-root=""><h1>Hermes</h1><LimitsKey /><HomeKeys call={false} /></header><div className="scroll"><Stage size={118} /><Shelf /><div className="sheetlet"><TellHermes /><Floor /></div></div><UpdateBar /></section>} />}</main>
+    <main>{!wide && banner}<Stack wide={wide} dress={dress} rest={<section className="screen"><div /><div className="scroll"><div className="pad"><TellHermes /><Floor /></div></div></section>} list={First} /></main>
     {!wide && <nav className="cdock" aria-label="Main">{NAV.slice(0, 2).map((x) => tab(...x))}<button className="ring" aria-label="Call Hermes" onClick={() => go('/call/dm')}><Phone size={26} /></button>{NAV.slice(2).map((x) => tab(...x))}</nav>}</div>;
 }
 const RoomList = ({ topic }: { topic: string | null }) => { const path = usePath(); const { cats, now } = useCats(); const topics = inCat(listed(useApp((s) => s.topics)) ?? [], now).filter((t) => now || t.kind !== 'bot'); return <nav className="roomlist" aria-label="Topics">{cats.length > 0 && <Cats />}{topics.map((t) => { const I = t.group ? Users : symbol(t.name, t.kind === 'bot'); return <a key={t.id} data-chat={t.id} aria-current={t.id === topic || isHere(t, path) ? 'page' : undefined} data-turn={t.turn} {...link(rowTo(t))}><I size={19} aria-hidden="true" /><span className="clip">{t.name}</span>{t.unread > 0 && <span className="count" aria-label={`${t.unread} new`}>{many(t.unread)}</span>}</a>; })}</nav>; };

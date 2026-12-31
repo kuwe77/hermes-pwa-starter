@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createElement as h, type ComponentType } from 'react';
+import { createElement as h, type ComponentType, type ReactNode } from 'react';
 import { renderToStaticMarkup as draw } from 'react-dom/server';
 import { g, place } from './browser.ts';
 import type { Topic } from '../shared/types.ts';
@@ -18,7 +18,9 @@ const topic = (id: string, name: string, o: Partial<Topic> = {}) => ({ id, kind:
 const topics = [topic('dm', 'Hermes', { kind: 'dm' }), topic('t:1', 'Payment', { unread: 3 }), topic('t:2', 'Meta Ads', { turn: 'working' }), topic('t:3', 'Quotation', { turn: 'waiting' })];
 const born = Date.now(); const card = (id: string, title: string) => ({ id, source: 'mail', topicId: 't:1', title, body: '', media: [], actions: [{ id: 'y', label: 'Yes', style: 'primary', kind: 'press' }], state: 'open', result: null, needsYou: true, liveUntil: null, snoozedUntil: null, createdAt: born - 6e4, updatedAt: 1 });
 Object.assign(useApp.getInitialState(), { topics, open: [{ ...card('c1', 'Pay the invoice?'), createdAt: Date.now() }, { ...card('c2', 'Send the draft?'), createdAt: Date.now() - 60_000 }], synced: true });
-const frame = (d: Design, o: object = {}) => draw(h(d.Frame, { path: '/', topic: null, view: 'home', wide: false, banner: null, bare: false, waiting: 2, chat: null, page: null, ...o } as never));
+const { Draws, Where } = await import('../src/ui/Stack.tsx' as string);
+/** A frame with one page open in it. `shows`: what stands there in place of the real page. */
+const frame = (d: Design, { shows = 'the page', ...o }: { shows?: ReactNode; path?: string; [k: string]: unknown } = {}) => draw(h(Draws.Provider, { value: () => shows }, h(Where.Provider, { value: { here: { k: 'k', url: o.path ?? '/', trail: [], way: 'none' }, away: false } }, h(d.Frame, { path: '/', topic: null, view: 'home', wide: false, banner: null, bare: false, waiting: 2, page: false, ...o } as never))));
 const plain = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 for (const d of DESIGNS) {
@@ -32,8 +34,8 @@ for (const d of DESIGNS) {
     }
   });
   test(`${d.name}: a chat or a page gets the room, and what is said above it stays`, () => {
-    const page = frame(d, { path: '/files', page: h('p', null, 'the page'), banner: h('p', null, 'offline') }); assert.match(plain(page), /offline/); assert.match(plain(page), /the page/);
-    assert.match(plain(frame(d, { path: '/t/t%3A1', topic: 't:1', chat: h('p', null, 'the chat'), bare: true })), /the chat/); assert.match(plain(frame(d, { path: '/t/t%3A1', topic: 't:1', chat: h('p', null, 'the chat'), wide: true })), /the chat/);
+    const page = frame(d, { path: '/files', page: true, banner: h('p', null, 'offline') }); assert.match(plain(page), /offline/); assert.match(plain(page), /the page/);
+    assert.match(plain(frame(d, { path: '/t/t%3A1', topic: 't:1', shows: 'the chat', bare: true })), /the chat/); assert.match(plain(frame(d, { path: '/t/t%3A1', topic: 't:1', shows: 'the chat', wide: true })), /the chat/);
   });
   test(`${d.name}: More leads to the vault, and what needs an answer is all there`, () => {
     assert.match(draw(h(d.More ?? More)), /href="\/vault"/);

@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { CalendarDays, ChevronRight, CodeXml, Globe, ListChecks, Mail, MessagesSquare, Settings2, type LucideIcon } from 'lucide-react';
 import { readSites, WATCH, type PaPage, type PaSetup, type Watch } from '../../shared/pa.ts';
 import { looks, type Timing } from '../../shared/timing.ts';
 import { api } from '../lib/api.ts';
+import { inOpen } from '../lib/place.ts';
 import { go, link, useCardParam } from '../lib/router.ts';
 import { askOpen, attempt, useApp } from '../lib/store.ts';
 import { clock, full, when } from '../lib/time.ts';
 import { CardView } from '../ui/CardView.tsx';
 import { TimingField } from '../ui/Timing.tsx';
-import { Bar, Confirm, Empty, Screen, Sheet, Skeleton, Switch, Trouble, useLoad } from '../ui/kit.tsx';
+import { Bar, Confirm, Empty, Screen, Sheet, Skeleton, Switch, Trouble, Under, useLoad } from '../ui/kit.tsx';
 import { topicTo } from './Home.tsx';
 
 const ICON: Record<Watch, LucideIcon> = { email: Mail, calendar: CalendarDays, tasks: ListChecks, chats: MessagesSquare, code: CodeXml, web: Globe };
@@ -16,12 +17,12 @@ const named = (ids: Watch[]) => WATCH.filter((w) => ids.includes(w.id)).map((w) 
 
 /** The PA on one page: what it suggests, what it looks at, and how earlier ones ended. */
 export function Pa() {
-  const want = useCardParam(); const cards = useApp((s) => s.open); const tick = useApp((s) => s.cronTick); const synced = useApp((s) => s.synced); const all = (cards ?? []).filter((c) => c.source === 'pa');
+  const want = useCardParam(); const under = useContext(Under); const cards = useApp((s) => s.open); const tick = useApp((s) => s.cronTick); const synced = useApp((s) => s.synced); const all = (cards ?? []).filter((c) => c.source === 'pa');
   const { data, error, reload, setData } = useLoad(() => api<PaPage>('/api/pa'), [tick, synced, all.length], 'pa'); const [edit, setEdit] = useState(false); const [busy, setBusy] = useState(false); const topicId = data?.topicId;
   // Its row in the list of chats counts what is new here, so reading this page clears it.
-  useEffect(() => { if (topicId) void api(`/api/topics/${encodeURIComponent(topicId)}/read`, { method: 'POST' }).catch(() => {}); }, [topicId, all.length]);
+  useEffect(() => { if (topicId && !under) void api(`/api/topics/${encodeURIComponent(topicId)}/read`, { method: 'POST' }).catch(() => {}); }, [topicId, all.length, under]);
   const shown = !!data?.on && !!all.length;
-  useEffect(() => { if (want && shown) document.getElementById(`card-${want}`)?.scrollIntoView({ block: 'center' }); }, [want, shown]);
+  useEffect(() => { if (want && shown && !under) inOpen(`card-${want}`)?.scrollIntoView({ block: 'center' }); }, [want, shown, under]);
   // What waits did not come along at the start: ask once more, and say so when that fails too.
   const [lost, setLost] = useState<string | null>(null); const none = !!data?.on && !cards; const fetchOpen = () => { setLost(null); askOpen().catch((e) => setLost(e.message)); };
   useEffect(() => { if (!none) return; const t = setTimeout(fetchOpen, 4000); return () => clearTimeout(t); }, [none]);
