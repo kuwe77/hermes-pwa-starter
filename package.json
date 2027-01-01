@@ -1,6 +1,6 @@
 {
   "name": "hermes-pwa",
-  "version": "0.8.6",
+  "version": "0.8.7",
   "private": true,
   "license": "MIT",
   "description": "A self-hosted phone app for your own Hermes agent: chats, questions, files, schedules, voice and alerts.",
@@ -46,6 +46,7 @@
     "lucide-react": "^1.95.0",
     "marked": "^18.4.4",
     "mermaid": "^13.0.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",

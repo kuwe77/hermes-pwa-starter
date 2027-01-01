@@ -4,7 +4,7 @@ import { ChevronLeft, MessageSquareText, Mic, MicOff, PhoneOff, Volume2 } from '
 import { api } from '../lib/api.ts';
 import { usePart } from '../lib/design.ts';
 import { back, go, under, useCardParam } from '../lib/router.ts';
-import { loadTurn, onLive, useApp } from '../lib/store.ts';
+import { loadTurn, onLive, useApp, toast } from '../lib/store.ts';
 import { took } from '../lib/time.ts';
 import { dial, errands, hangUp, micError, mute, newTalk, stayAwake, talking, type Errand, type Said } from '../lib/voice.ts';
 import { useNow } from '../ui/kit.tsx';
@@ -77,7 +77,7 @@ export function Call({ id }: { id: string }) {
       const r = await dial(t, {
         track: (s) => { const a = audio.current!; a.srcObject = s; void a.play().catch(() => setErr('Tap the speaker to hear Hermes')); },
         state: (s) => { if (s === 'connected') { t.began ||= Date.now(); setAt(t.began); setPhase('live'); } else if (s === 'failed') hang('The call dropped. Check your connection and call again.'); },
-        message: (raw) => void onMsg(raw),
+        message: (raw) => void onMsg(raw), missed: (name, now) => toast(`${name} did not open. This is ${now || 'another microphone'}.`, true),
       });
       if (!r) return; ga.current = r.dialect === 'ga';
       if (r.briefing) { const d = t.dc!; const brief = () => { for (const c of chunks(r.briefing!)) d.send(JSON.stringify({ type: 'session.instructions.append', content: c, event_id: crypto.randomUUID() })); }; d.readyState === 'open' ? brief() : d.addEventListener('open', brief, { once: true }); }

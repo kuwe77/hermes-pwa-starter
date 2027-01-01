@@ -26,17 +26,31 @@ test('an answer that comes after a newer press closes that microphone', async ()
   assert.equal(await r, null); assert.equal(stopped, 1);
 });
 
-const { chooseMic, listMics, micName, micWish } = await import('../src/lib/mic.ts'); const { silentFrom } = await import('../src/lib/voice.ts');
+const { chooseMic, listMics, micName, openMic } = await import('../src/lib/mic.ts'); const { silentFrom } = await import('../src/lib/voice.ts');
 const input = (deviceId: string, label: string) => ({ kind: 'audioinput', deviceId, label });
 const DOCK = [input('d1', 'USB Audio (17e9:6000)'), input('k2', 'K20 (301a:7c19)'), input('default', 'Default - K20 (301a:7c19)'), { kind: 'audiooutput', deviceId: 'x', label: 'Speakers' }];
 
-test('the microphone the computer is set to is used, not the first one in the browser list', async () => {
-  on(CHROME, { enumerateDevices: async () => DOCK }); assert.deepEqual(await micWish(), { deviceId: { ideal: 'default' } });
+/** A browser like the one on the Mac: a wish is passed over, only what is insisted on counts. */
+const strict = (all: { deviceId: string; label: string; kind: string }[], broken: string[] = [], asked: unknown[] = []) => ({ enumerateDevices: async () => all, getUserMedia: async ({ audio }: any) => {
+  asked.push(audio.deviceId); const want = audio.deviceId?.exact; const d = want ? all.find((x) => x.deviceId === want && x.kind === 'audioinput') : all[0]; if (!d) throw no('', 'OverconstrainedError'); if (broken.includes(d.deviceId)) throw no('', 'NotReadableError');
+  return { getTracks: () => [{ stop() {} }], getAudioTracks: () => [{ label: d.label }] };
+} });
+const heard = async () => { const { stream, missed } = await openMic({}); return [micName(stream.getAudioTracks()[0].label.replace('Default - ', '')), missed]; };
+
+test('the microphone that was picked is the one that opens, also in a browser that passes over wishes', async () => {
+  on(CHROME, strict(DOCK)); assert.deepEqual(await heard(), ['K20', ''], 'left alone: the one the computer is set to');
   assert.deepEqual(await listMics(), { list: [{ id: 'd1', name: 'USB Audio' }, { id: 'k2', name: 'K20' }], usual: 'K20' });
-  chooseMic({ id: 'd1', name: 'USB Audio' }); assert.deepEqual(await micWish(), { deviceId: { ideal: 'd1' } });
-  on(CHROME, { enumerateDevices: async () => [input('', '')] }); assert.deepEqual(await micWish(), { deviceId: { ideal: 'd1' } }, 'names are still hidden');
-  on(CHROME, { enumerateDevices: async () => DOCK.slice(1) }); assert.deepEqual(await micWish(), { deviceId: { ideal: 'default' } }, 'unplugged');
-  on(PHONE, { enumerateDevices: async () => DOCK }); assert.deepEqual(await micWish(), {}, 'a phone decides for itself'); chooseMic(null);
+  chooseMic({ id: 'd1', name: 'USB Audio' }); assert.deepEqual(await heard(), ['USB Audio', '']);
+  chooseMic({ id: 'k2', name: 'K20' }); const asked: unknown[] = []; on(CHROME, strict(DOCK, [], asked)); assert.deepEqual(await heard(), ['K20', '']); assert.deepEqual(asked, [{ exact: 'k2' }], 'never a mere wish');
+});
+test('a microphone that is gone or taken gives way to the next one, and that is said', async () => {
+  chooseMic({ id: 'd1', name: 'USB Audio' }); on(CHROME, strict(DOCK.slice(1))); assert.deepEqual(await heard(), ['K20', 'USB Audio'], 'unplugged');
+  on(CHROME, strict(DOCK, ['d1'])); assert.deepEqual(await heard(), ['K20', 'USB Audio'], 'taken');
+  chooseMic(null); on(CHROME, strict([input('a', 'Built-in')])); assert.deepEqual(await heard(), ['Built-in', ''], 'a browser that has no word for the usual one');
+  let n = 0; on(CHROME, { getUserMedia: async () => { n++; throw no('Permission denied'); } }); await assert.rejects(openMic({}), { name: 'NotAllowedError' }); assert.equal(n, 1, 'a No is not asked again');
+});
+test('a phone decides for itself, and names stay hidden until it was allowed', async () => {
+  chooseMic({ id: 'd1', name: 'USB Audio' }); const asked: unknown[] = []; on(PHONE, strict(DOCK, [], asked)); await openMic({}); assert.deepEqual(asked, [undefined]); chooseMic(null);
   on(CHROME, { enumerateDevices: async () => [input('', '')] }); assert.deepEqual((await listMics()).list, [], 'no names before it was allowed'); assert.equal(micName('Jump Desktop Audio (Virtual)'), 'Jump Desktop Audio (Virtual)');
 });
 

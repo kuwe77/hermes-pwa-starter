@@ -5,12 +5,13 @@ const WAY = 'cubic-bezier(0.3, 0.35, 0.1, 1)'; const IN = 440; const OUT = 400; 
 export type Kind = 'in' | 'out' | 'left' | 'right' | 'fade';
 /** Whether the bar with the tabs belongs to the page they leave, and to the one they come to. */
 export interface Tabs { from: boolean; to: boolean }
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** What the page stands on. Null in a design with a picture behind everything: there one page over another would show both, so they only change over. */
 export function ground(el: HTMLElement | null): string | null { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none') return null; if (!/^transparent$|[,/] ?0\)$/.test(s.backgroundColor)) return s.backgroundColor; if (e.classList.contains('app')) break; } return null; }
 
 let held = 0; let after: (() => void)[] = [];
-function busy() { held++; let on = true; return () => { if (!on) return; on = false; if (--held) return; const all = after; after = []; for (const f of all) f(); }; }
+/** From now until what it gives back is called, something moves. */
+export function busy() { held++; let on = true; return () => { if (!on) return; on = false; if (--held) return; const all = after; after = []; for (const f of all) f(); }; }
 /** Resolves once nothing moves. What comes in from the Mac waits for this, so a page is never drawn anew halfway across the screen. */
 export const calm = () => (held ? new Promise<void>((ok) => { after.push(ok); setTimeout(ok, 1500); }) : undefined);
 
@@ -25,7 +26,7 @@ const layer = (top: HTMLElement, below: HTMLElement | null, shade: HTMLElement |
 
 /** Goes on when the page has been drawn: at the first picture that came on time. Not for ever, though: a tap has to be answered. */
 const MOST = 170; const EMPTY = 220;
-function ready(page: HTMLElement, go: () => void) {
+export function ready(page: HTMLElement, go: () => void) {
   const t0 = performance.now(); let last = 0; let id = 0;
   const look = (t: number) => { const late = performance.now() - t0; const step = last && t - last; last = t; if ((step && step < 26 && !page.querySelector('.skel')) || late > (page.querySelector('.skel') ? EMPTY : MOST)) return go(); id = requestAnimationFrame(look); };
   id = requestAnimationFrame(look); return () => cancelAnimationFrame(id);
@@ -60,6 +61,8 @@ export function move(kind: Kind, to: HTMLElement, from: HTMLElement, tabs: Tabs,
   };
   const quit = ready(to, start); const guard = setTimeout(start, 600);
 }
+/** What is let go of leaves the finger as fast as the finger went, so there is no jerk. `far` in pixels, `speed` in pixels a millisecond. */
+export function thrown(far: number, speed: number, least = 180, most = 360) { const v = Math.max(0.55, speed); const ms = still() || !far ? 1 : Math.max(least, Math.min(most, (far / v) * 1.7)); return { duration: ms, easing: `cubic-bezier(0.25, ${Math.min(1, (v * ms * 0.25) / Math.max(1, far)).toFixed(3)}, 0.3, 1)` }; }
 /** The open page under the finger, with the one before it below. Put there as soon as the finger touches the edge, so that it has been drawn by the time the finger moves. */
 export function drag(top: HTMLElement, below: HTMLElement | null, tabs: Tabs) {
   stop(); const wide = top.parentElement!.clientWidth; const solid = !!ground(top); const bar = barOf(top); const shade = solid ? shadeOf(top.parentElement!) : null; const mine = tabs.from !== tabs.to ? (tabs.to ? 'below' : 'top') : null; let x = 0; let let_go = false; let free: (() => void) | null = null;
@@ -67,8 +70,8 @@ export function drag(top: HTMLElement, below: HTMLElement | null, tabs: Tabs) {
   const { upper, lower } = places(wide); type Look = { translate: string; opacity?: number }; const looks = (d: number): [Look, Look] => { const p = d / wide; return solid ? [upper(p), lower(p)] : [{ translate: across(d * 0.4), opacity: 1 - Math.min(1, p * 1.6) }, { translate: NONE, opacity: Math.max(0, p * 1.8 - 0.8) }]; };
   const all = (d: number) => { const [a, b] = looks(d); return [[top, a], [below, b], [mine && bar, mine === 'top' ? a : b], [shade, { translate: NONE, ...shaded(d / wide) }]] as [HTMLElement | null, Look][]; };
   const put = (d: number) => { free ??= busy(); x = Math.max(0, Math.min(wide, d)); for (const [e, k] of all(x)) stand(e, k); };
-  return { put, wide, at: () => x, /** `speed` in pixels a millisecond. It leaves the finger as fast as the finger went, so there is no jerk where it is let go. */ letGo(away: boolean, speed: number, end: () => void) {
-    if (let_go) return; let_go = true; const far = away ? wide - x : x; const v = Math.max(0.55, away ? speed : -speed); const ms = still() || !far ? 1 : Math.max(180, Math.min(360, (far / v) * 1.7)); const o = { duration: ms, easing: `cubic-bezier(0.25, ${Math.min(1, (v * ms * 0.25) / Math.max(1, far)).toFixed(3)}, 0.3, 1)`, fill: 'both' as const }; const to = all(away ? wide : 0);
+  return { put, wide, at: () => x, letGo(away: boolean, speed: number, end: () => void) {
+    if (let_go) return; let_go = true; const o = { ...thrown(away ? wide - x : x, away ? speed : -speed), fill: 'both' as const }; const to = all(away ? wide : 0);
     run(all(x).map(([e, k], i) => e?.animate([k, to[i][1]] as Keyframe[], o)), () => { if (!away) tidy(); }, () => { if (away) { top.style.visibility = 'hidden'; stand(below, {}); stand(bar, {}); if (shade) shade.style.visibility = ''; } end(); });
   }, /** Once the page below is the open one. */ clear: tidy };
 }

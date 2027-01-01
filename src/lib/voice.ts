@@ -1,8 +1,8 @@
 import { api } from './api.ts';
 import { hold } from './shell.ts';
-import { micName, micWish } from './mic.ts';
+import { micName, openMic } from './mic.ts';
 import { isIOS } from './push.ts';
-export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number; /** What it records from. */ mic: string; /** Nothing but silence so far, and at least this many tenths of a second of it. */ silent(least?: number): boolean }
+export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number; /** What it records from. */ mic: string; /** The one that was picked, if that did not open. */ missed: string; /** Nothing but silence so far, and at least this many tenths of a second of it. */ silent(least?: number): boolean }
 const hushed = new WeakMap<Blob, string>();
 /** The microphone a recording came from, if it holds no sound at all. */
 export const silentFrom = (b: Blob) => hushed.get(b) ?? null;
@@ -11,14 +11,14 @@ const HUSH = 0.004;
 /** Records one voice note. iPhone gives mp4, Chrome webm; both go up as they are. Null when they left before the microphone opened. */
 export async function record(still: () => boolean = () => true): Promise<Recorder | null> {
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('', 'NotFoundError');
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...(await micWish()), echoCancellation: true, noiseSuppression: true } });
+  const { stream, missed } = await openMic({ echoCancellation: true, noiseSuppression: true });
   if (!still()) { stream.getTracks().forEach((t) => t.stop()); return null; }
   const type = formats(navigator.userAgent).find((t) => MediaRecorder.isTypeSupported(t)); const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(1000); const m = meter(stream); const free = hold(); const mic = micName(stream.getAudioTracks()[0]?.label ?? '') || 'the microphone';
   let peak = 0; let heard = 0; const ear = setInterval(() => { const p = m.peak(); if (p === null) return; heard++; peak = Math.max(peak, p); }, 100); const silent = (least = 20) => heard >= least && peak < HUSH;
   const end = () => { clearInterval(ear); free(); stream.getTracks().forEach((t) => t.stop()); m.close(); };
   let done = false; // a finished note must survive the screen letting go of it
-  return { level: m.level, mic, silent, cancel() { if (done) return; done = true; rec.onstop = null; if (rec.state !== 'inactive') rec.stop(); end(); }, stop: () => new Promise((ok) => { done = true; rec.onstop = () => { const b = new Blob(parts, { type: rec.mimeType || 'audio/mp4' }); if (silent()) hushed.set(b, mic); end(); ok(b); }; if (rec.state === 'inactive') rec.onstop(new Event('stop')); else rec.stop(); }) };
+  return { level: m.level, mic, missed, silent, cancel() { if (done) return; done = true; rec.onstop = null; if (rec.state !== 'inactive') rec.stop(); end(); }, stop: () => new Promise((ok) => { done = true; rec.onstop = () => { const b = new Blob(parts, { type: rec.mimeType || 'audio/mp4' }); if (silent()) hushed.set(b, mic); end(); ok(b); }; if (rec.state === 'inactive') rec.onstop(new Event('stop')); else rec.stop(); }) };
 }
 export function meter(stream: MediaStream) {
   const ac = new AudioContext(); if (ac.state === 'suspended') void ac.resume?.().catch(() => {}); const an = ac.createAnalyser(); an.fftSize = 512; const src = ac.createMediaStreamSource(stream); src.connect(an); const buf = new Uint8Array(an.fftSize); const wide = ac.createAnalyser(); wide.fftSize = 4096; src.connect(wide); const far = new Float32Array(wide.fftSize);
@@ -60,9 +60,9 @@ export async function stayAwake(t: Talk) {
   if (t.over || (t.wake && !t.wake.released)) void w.release().catch(() => {}); else t.wake = w;
 }
 /** Opens a call. False when they hung up on the way; then nothing is left open and no session is kept. */
-export async function dial(t: Talk, on: { track(s: MediaStream): void; state(s: RTCPeerConnectionState): void; message(raw: string): void }): Promise<{ dialect: 'legacy' | 'ga'; briefing: string | null } | false> {
+export async function dial(t: Talk, on: { track(s: MediaStream): void; state(s: RTCPeerConnectionState): void; message(raw: string): void; /** The microphone that was picked did not open; this is the one that did. */ missed?(name: string, now: string): void }): Promise<{ dialect: 'legacy' | 'ga'; briefing: string | null } | false> {
   const gone = () => { if (t.over) hangUp(t); return t.over; };
-  t.mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(await micWish()), echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); if (gone()) return false;
+  const m = await openMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true }); t.mic = m.stream; if (gone()) return false; if (m.missed) on.missed?.(m.missed, micName(m.stream.getAudioTracks()[0]?.label ?? ''));
   mute(t, t.muted); const p = t.pc = new RTCPeerConnection(); t.mic.getTracks().forEach((x) => p.addTrack(x, t.mic!)); t.meters.push(meter(t.mic));
   p.ontrack = (e) => { if (t.over) return; t.meters.push(meter(e.streams[0])); on.track(e.streams[0]); };
   p.onconnectionstatechange = () => { if (!t.over) on.state(p.connectionState); };

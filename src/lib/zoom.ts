@@ -7,7 +7,8 @@ const hold = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v)
 export const deepest = (w: number, dots: number) => hold(w ? dots / w : 0, 5, 12);
 /** Same spot of the picture stays under the fingers: it was at `from`, the fingers are now at `to`. */
 export const around = (v: Look, s: number, from: { x: number; y: number }, to = from): Look => ({ s, x: to.x - ((from.x - v.x) * s) / v.s, y: to.y - ((from.y - v.y) * s) / v.s });
-const spare = (r: Room, s: number) => ({ x: Math.max(0, (r.w * s - r.W) / 2), y: Math.max(0, (r.h * s - r.H) / 2) });
+/** How far it can be moved before its edge comes in. */
+export const spare = (r: Room, s: number) => ({ x: Math.max(0, (r.w * s - r.W) / 2), y: Math.max(0, (r.h * s - r.H) / 2) });
 /** Where it comes to rest: never smaller than fitted, never too deep, never dragged off the screen. */
 export function rest(v: Look, r: Room, at = { x: 0, y: 0 }): Look {
   const s = v.s < 1.04 ? 1 : Math.min(v.s, r.max); const t = s === v.s ? v : around(v, s, at); const e = spare(r, s);

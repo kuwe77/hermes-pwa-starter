@@ -2,6 +2,14 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.8.7
+
+- Pictures: swipe left or right to see the one before or after it. In a chat this goes through all pictures and videos of that chat, in Files through the ones in the list.
+- Pull a picture down or up and it goes back to its place in the chat. A swipe from the left edge goes back too. You no longer need the Close button.
+- A picture now uses the whole screen of your phone. One tap hides the buttons, another brings them back.
+- PDFs have a real reader. All pages lie under each other, you zoom with two fingers or two taps, and the text stays sharp. You see the page number, can search for words, copy text, follow links and open a PDF with a password. In a long one, drag the handle at the right edge.
+- On a computer, the microphone you choose is now the one that is used. Before, some browsers kept the first one in their own list, whatever you picked. You can also change it while you are recording, and what you already said is kept.
+
 ## 0.8.6
 
 - Pages move in one smooth piece on an iPhone. A chat now comes in from the edge of the screen. Before, it could first be seen when it was already most of the way in.

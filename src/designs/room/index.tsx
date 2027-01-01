@@ -14,7 +14,7 @@ import { CardView, Snooze } from '../../ui/CardView.tsx';
 import { Bar, Screen, Skeleton, Trouble } from '../../ui/kit.tsx';
 import { Stack } from '../../ui/Stack.tsx';
 import { Thumb } from '../../ui/Thumb.tsx';
-import { Viewer } from '../../ui/Viewer.tsx';
+import { Gallery } from '../../ui/Album.tsx';
 import { EventRow } from '../../screens/Events.tsx';
 import { asks, CallKey, FirstChat, HomeKeys, NewKey, PutAway, rowTo, Signs, topicTo, useAsks, useSays } from '../../screens/Home.tsx';
 import { inCat, listed, openCat, useCats } from '../../lib/chats.ts';
@@ -100,7 +100,7 @@ function Room({ topic = null, path = '/', desk }: { topic?: string | null; path?
     <div className="lid-top">{desk && <button className="find" aria-label="Search and jump" aria-keyshortcuts="Meta+K Control+K" onClick={() => jump()}><Search size={17} /><span>Jump to anything</span><kbd>{JUMP_KEY}</kbd></button>}<div className="tallies"><p className="tally" data-num>{topics ? [bots && `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}`, `${sessions} ${sessions === 1 ? 'session' : 'sessions'}`, groups > 0 && `${groups} ${groups === 1 ? 'group' : 'groups'}`].filter(Boolean).join(' · ') : ' '}</p>{!desk && <LimitsKey />}</div>{cats.length > 0 && <div className="tabset" role="group" aria-label="Show"><button aria-pressed={!now} onClick={() => { openCat(''); top(); }}>All</button><CatKeys onPick={top} /></div>}</div>
     <div className="scroll" ref={list}><div className="talk">{lost[0] && !now && <One look="hermes" mood="ask" seed="lost" name="Hermes" bot says={words(lost[0])}><Answer c={lost[0]} more={lost.length - 1} /></One>}
         {!topics ? <Skeleton rows={5} h={92} /> : rows.length ? <nav className="ones" aria-label="Topics" data-walk="">{rows.map(({ t }) => <Session key={t.id} t={t} look={look(t.id)} held={held.get(t.id) ?? []} open={setFile} here={t.id === topic || (t.kind === 'pa' && path === '/pa')} />)}</nav> : lost[0] || now ? null : <FirstChat />}
-        {topics && <CatFoot n={rows.length} />}{topics && !now && <PutAway n={rows.length} />}</div></div><UpdateBar />{file && <Viewer key={file.id} file={file} onClose={() => setFile(null)} />}</section>;
+        {topics && <CatFoot n={rows.length} />}{topics && !now && <PutAway n={rows.length} />}</div></div><UpdateBar />{file && <Gallery key={file.id} file={file} topicId={topics?.find((t) => t.file?.id === file.id)?.id} onClose={() => setFile(null)} />}</section>;
 }
 
 function Dock({ path, topic, waiting }: { path: string; topic: string | null; waiting: number }) {

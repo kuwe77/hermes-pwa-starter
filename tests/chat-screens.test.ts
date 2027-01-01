@@ -47,7 +47,7 @@ test('an older session is read only and has a way back', () => {
 
 test('an SVG opens as a picture, in a dialog that can sit above a sheet', () => {
   const out = renderToStaticMarkup(h(Viewer, { file: { id: 'f1', name: 'flow.svg', mime: 'image/svg+xml', kind: 'diagram' }, onClose() {} }));
-  assert.match(out, /<dialog class="viewer"/); assert.match(out, /<img src="\/api\/files\/f1\/raw"/); assert.doesNotMatch(out, /<pre|Opening/);
+  assert.match(out, /<dialog class="viewer" data-pic/); assert.match(out, /class="stage gal"/); assert.doesNotMatch(out, /<pre|<iframe|Opening/);
 });
 
 test('a saved diagram carries its own size and paper colour', () => {
