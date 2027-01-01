@@ -2,6 +2,10 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.9.1
+
+- Academy has its own robots. Every chat and bot gets a glossy helmet with live lime eyes, and Hermes has silver wings that beat while it works. A chat is the same character in Common Room and in Academy.
+
 ## 0.9.0
 
 - A fourth design: Academy. White plates and quiet type, and black cards with fine rings for what waits on you. One tap fans the cards out, and you answer from there.

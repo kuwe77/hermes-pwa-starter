@@ -23,15 +23,16 @@ import { Stack } from '../../ui/Stack.tsx';
 import { UpdateBar } from '../../ui/UpdateBar.tsx';
 import type { Design } from '../index.tsx';
 import { isOn, many, PLACES, useNews, type Frame } from '../nav.ts';
-import { Head, type Look, type Mood } from '../room/Head.tsx';
+import type { Look, Mood } from '../room/Head.tsx';
 import { Answer, Chip, late, sideOf, useBots, useCast, useKeep, words, type Filed } from '../room/index.tsx';
+import { Mascot, Tiny } from './Mascot.tsx';
 
 const E = encodeURIComponent; const DAY = 864e5; const SHOWN = 8;
 
-/** Whoever a chat is with: the same head as in Common Room, or everyone who is in a group. */
+/** Whoever a chat is with: their own robot, or everyone who is in a group. */
 function Face({ id, size, mood }: { id: string; size: number; mood?: Mood }) {
   const look = useCast(); const off = useApp((s) => !!s.topics?.find((t) => t.id === id)?.bot?.paused);
-  return id.startsWith('group:') ? <Crowd id={id} size={size} /> : <Head look={look(id)} size={size} mood={off ? 'off' : mood} late={late(id)} />;
+  return id.startsWith('group:') ? <Crowd id={id} size={size} /> : <Mascot look={look(id)} size={size} mood={off ? 'off' : mood} late={late(id)} />;
 }
 /** The same, in the state that chat is in. */
 function Mine({ id, size, live = true }: { id: string; size: number; live?: boolean }) { const turn = useApp((s) => s.turns[id]?.state ?? s.topics?.find((t) => t.id === id)?.turn ?? 'idle'); return <Face id={id} size={size} mood={!live || turn === 'idle' ? 'look' : turn === 'waiting' ? 'ask' : 'busy'} />; }
@@ -42,7 +43,7 @@ function Steps({ id }: { id: string }) {
   return <span className="stepline" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={plan.total} aria-valuenow={done}>{Array.from({ length: bits }, (_, i) => <i key={i} data-done={(i + 1) / bits <= done / plan.total || undefined} />)}<span data-num>{done} of {plan.total}</span></span>;
 }
 function Stat() { const n = useApp((s) => s.topics?.filter((t) => t.turn === 'working').length ?? 0); return <span className="stat" data-busy={n > 0 || undefined}><i />{n ? `On ${n} ${n === 1 ? 'job' : 'jobs'}` : 'Free right now'}</span>; }
-const Brand = ({ size }: { size: number }) => <a className="brand" aria-label="Hermes, to the chats" {...link('/')}><Head look="hermes" size={size} late={3} /><span><b>Hermes</b><Stat /></span></a>;
+const Brand = ({ size }: { size: number }) => <a className="brand" aria-label="Hermes, to the chats" {...link('/')}><Mascot look="hermes" size={size} late={3} /><span><b>Hermes</b><Stat /></span></a>;
 
 /** Everything that waits on them as black cards. Closed, the first one is whole and the others only show that they are there. */
 function Waiting({ all, topics }: { all: Card[]; topics: Topic[] | null }) {
@@ -90,7 +91,7 @@ function NeedsYou() {
   const line = (some: Card[]) => <nav className="lines" aria-label="Waiting on you" data-walk="">{some.map((c) => <a key={c.id} className="line" data-stop="" aria-current={c === first ? 'true' : undefined} data-here={c === first || undefined} href={`/inbox?card=${E(c.id)}`} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); pick(c); }}><Face id={c.topicId ?? 'dm'} size={44} mood={c.state === 'working' ? 'busy' : 'ask'} /><span className="mid"><span className="top"><span className="from clip">{who(c)?.name ?? 'Hermes'}</span><time>{when(c.createdAt)}</time></span><b className="wrap2">{words(c)}</b></span></a>)}</nav>;
   const open = first && <div className="opened" ref={top}><article className="sheet1"><header className="black"><Face id={first.topicId ?? 'dm'} size={52} mood={first.state === 'working' ? 'busy' : 'ask'} /><p className="mid"><b className="clip">{who(first)?.name ?? 'Hermes'}</b><span>{state(first)}, {when(first.createdAt)}</span></p>{who(first) && <a className="btn" data-s="sm" {...link(topicTo(first.topicId!))}>Open chat</a>}</header><CardView key={first.id} card={first} /></article></div>;
   if (wide && first) return <div className="duo1"><section className="screen">{bar}<div className="scroll"><div className="stackup">{line(order)}</div></div></section><section className="screen"><div /><div className="scroll"><div className="pad"><div className="col">{open}</div></div></div></section></div>;
-  return <Screen bar={bar}>{!ready ? <Skeleton rows={3} h={120} /> : first ? <>{open}{rest.length > 0 && <section className="sect"><h2>Next</h2>{line(rest)}</section>}</> : <div className="calm"><Head look="hermes" size={132} mood="glad" /><p>Questions stay here until you answer them.</p></div>}</Screen>;
+  return <Screen bar={bar}>{!ready ? <Skeleton rows={3} h={120} /> : first ? <>{open}{rest.length > 0 && <section className="sect"><h2>Next</h2>{line(rest)}</section>}</> : <div className="calm"><Mascot look="hermes" size={132} mood="glad" /><p>Questions stay here until you answer them.</p></div>}</Screen>;
 }
 
 const Plate = ({ title, children }: { title: string; children: ReactNode }) => <section className="plate"><h2>{title}</h2>{children}</section>;
@@ -113,7 +114,7 @@ function Kit() {
 function Talk({ level, small, state }: { level?: () => number; small?: boolean; state: string }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!level || matchMedia('(prefers-reduced-motion: reduce)').matches) return; let raf = 0; let loud = 0; const f = () => { loud += (Math.min(1, level() * 1.5) - loud) * 0.3; el.current?.style.setProperty('--loud', loud.toFixed(3)); raf = requestAnimationFrame(f); }; f(); return () => { cancelAnimationFrame(raf); el.current?.style.setProperty('--loud', '0'); }; }, [level]);
-  return <div className="atalk" ref={el} data-small={small || undefined} aria-hidden="true"><Head look="hermes" mood={state === 'waiting' ? 'ask' : state !== 'idle' ? 'busy' : 'glad'} size={250} /></div>;
+  return <div className="atalk" ref={el} data-small={small || undefined} aria-hidden="true"><Mascot look="hermes" mood={state === 'waiting' ? 'ask' : state !== 'idle' ? 'busy' : 'glad'} size={250} /></div>;
 }
 const useWho = (id: string, said?: string) => { const t = useApp((s) => s.topics?.find((x) => x.id === id)); const bots = useBots(); return said ?? (t?.kind === 'bot' ? t.name : t?.lockedTo ? bots?.find((b) => b.id === t.lockedTo)?.name ?? t.name : 'Hermes'); };
 register('academy', ['#f1f3f0', '#0c0f0d'], {
@@ -123,9 +124,8 @@ register('academy', ['#f1f3f0', '#0c0f0d'], {
   Face: ({ id, name }) => <span className="face"><Mine id={id} size={34} live={false} /><b>{useWho(id, name)}</b></span>,
   Working: ({ id }) => <div className="onit1"><Mine id={id} size={44} /><Steps id={id} /></div>,
   Portrait: ({ id, state }) => <div className="portrait black"><Face id={`bot:${id}`} mood={state === 'on' ? 'glad' : 'off'} size={150} /></div>,
-  Talk, Door: () => <div className="atalk" data-door="" aria-hidden="true"><Head look="hermes" mood="glad" size={170} /></div>,
+  Talk, Door: () => <div className="atalk" data-door="" aria-hidden="true"><Mascot look="hermes" mood="glad" size={170} /></div>,
 });
-const Tiny = ({ look, x, y, s }: { look: Look; x: number; y: number; s: number }) => <svg x={x} y={y} width={s} height={s} viewBox="0 0 100 100"><image href={new URL(`../room/heads/${look}.webp`, import.meta.url).href} width="100" height="100" /><g fill="#f4f4f6"><circle cx="47.7" cy="61.7" r="5.6" /><circle cx="72.7" cy="58.3" r="5.6" /></g><g fill="#050507"><circle cx="50" cy="60" r="3" /><circle cx="75" cy="56.6" r="3" /></g></svg>;
 const Preview = () => <svg className="mini" viewBox="0 0 120 150" aria-hidden="true"><rect width="120" height="150" fill="#f1f3f0" /><Tiny look="hermes" x={6} y={6} s={17} /><rect x="27" y="12" width="26" height="4.5" rx="2" fill="#111512" /><rect x="97" y="8" width="15" height="13" rx="4" fill="#111512" /><circle cx="104.5" cy="14.5" r="2" fill="#c9ff63" />
   <rect x="13" y="52" width="94" height="13" rx="6" fill="#4a524c" /><rect x="8" y="26" width="104" height="35" rx="7" fill="#111512" /><Tiny look="cash" x={12} y={30} s={16} /><rect x="32" y="33" width="52" height="4" rx="2" fill="#f6f8f4" /><rect x="32" y="46" width="20" height="9" rx="3" fill="#c9ff63" /><rect x="55" y="46" width="16" height="9" rx="3" fill="#39413b" />
   <rect x="8" y="73" width="104" height="80" rx="7" fill="#fff" />{([['coral', 77, 30, 58], ['nova', 97, 38, 50]] as [Look, number, number, number][]).map(([l, y, a, b]) => <g key={l}><Tiny look={l} x={12} y={y} s={16} /><rect x="32" y={y + 4} width={a} height="3.2" rx="1.6" fill="#111512" /><rect x="32" y={y + 10} width={b} height="2.4" rx="1.2" fill="#a9b0a9" /></g>)}

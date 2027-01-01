@@ -81,6 +81,7 @@ test('Common Room: everyone has their own head, and a new chat never takes one t
   assert.deepEqual(Object.keys(fresh(now, some, known)).sort(), ['bot:newbot', 't:950']);
   const many = cast(Array.from({ length: 60 }, (_x, i) => topic(`t:${i}`, `Chat ${i}`)), bots); for (const l of many.values()) assert.ok(l in CLAY);
   for (const l of Object.keys(CLAY)) assert.ok(fs.existsSync(path.join(import.meta.dirname, `../src/designs/room/heads/${l}.webp`)), l);
+  for (const l of [...Object.keys(CLAY), 'wingl', 'wingr']) assert.ok(fs.existsSync(path.join(import.meta.dirname, `../src/designs/academy/crew/${l}.webp`)), `academy ${l}`);
 });
 test('Common Room: a question with no chat still shows, and one that may have gone out is not offered for later', () => {
   place('/'); withState({ topics: [], open: [{ ...card('c9', 'Reply to Aina?'), topicId: null, state: 'unknown' }] }, () => { const out = plain(frame(room)); assert.match(out, /Not confirmed: Reply to Aina\?/); assert.match(out, /Review/); assert.ok(!/Later/.test(out)); assert.ok(!out.includes('Nothing needs you')); });
