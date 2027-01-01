@@ -2,6 +2,12 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.9.0
+
+- A fourth design: Academy. White plates and quiet type, and black cards with fine rings for what waits on you. One tap fans the cards out, and you answer from there.
+- Academy has pages of its own for Needs you, Today and More, a light and a dark look, and its own layout on a computer. Every chat keeps the head it has in Common Room.
+- To try it, tap the swatches at the top of the chats page and choose Academy. Nothing changes until you do.
+
 ## 0.8.7
 
 - Pictures: swipe left or right to see the one before or after it. In a chat this goes through all pictures and videos of that chat, in Files through the ones in the list.

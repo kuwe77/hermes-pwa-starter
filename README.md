@@ -7,10 +7,14 @@ It runs on the computer your Hermes is on, whether that is Linux, macOS or Windo
 [**Let your Hermes set it up**](docs/TUTORIAL.md) · [Versi Bahasa Melayu](docs/TUTORIAL.ms.md) · [Set it up by hand](#set-it-up) · [Make it yours](docs/EXTEND.md)
 
 <p align="center">
-  <img src="docs/images/designs.webp" width="860" alt="The chat list on three phones, one for each design: Glass, Common Room and Crew, with Common Room in the middle">
+  <img src="docs/images/designs.webp" width="860" alt="The chat list on three phones, showing three of the designs: Glass, Common Room and Crew, with Common Room in the middle">
 </p>
 
-<p align="center"><sub>One app, three designs. You start with Common Room, and one tap changes it to Glass or Crew. Every picture here is the real app with invented data.</sub></p>
+<p align="center">
+  <img src="docs/images/academy.webp" width="860" alt="The Academy design on three phones: the chats with a black card on top, a question that is open to answer, and the Today page in the dark look">
+</p>
+
+<p align="center"><sub>One app, four designs. You start with Common Room, and one tap changes it to Glass, Crew or Academy. Every picture here is the real app with invented data.</sub></p>
 
 ## If you are a Hermes that was sent this link
 

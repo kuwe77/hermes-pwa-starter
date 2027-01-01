@@ -99,7 +99,7 @@ test('one tap changes the whole app and is remembered; a design this version doe
   applyDesign('gone'); assert.equal(g.document.documentElement.dataset.design, 'room');
 });
 test('a design keeps its colours to itself', () => {
-  for (const id of ['crew', 'room']) {
+  for (const id of ['crew', 'room', 'academy']) {
     const css = fs.readFileSync(path.join(import.meta.dirname, `../src/designs/${id}/${id}.css`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''); let depth = 0; let head = ''; const heads: string[] = [];
     for (const c of css) { if (c === '{') { if (!depth || (depth === 1 && heads.at(-1)?.startsWith('@media'))) heads.push(head.trim()); depth++; head = ''; } else if (c === '}') { depth--; head = ''; } else if (c === ';') head = ''; else head += c; }
     for (const s of heads) assert.ok(s.startsWith('@') || s.includes(`[data-design='${id}']`) || /^(from|to|\d+%)/.test(s), s);
@@ -124,4 +124,17 @@ test('a group is called a group in the list of chats, not a session', () => {
   place('/'); const was = useApp.getState().topics; const room = DESIGNS.find((d) => d.id === 'room')!;
   Object.assign(useApp.getInitialState(), { topics: [topic('group:a', 'Launch plan', { kind: 'group', threadId: null, group: { members: [] } } as never), topic('t:1', 'Payment')] });
   try { const out = plain(frame(room)); assert.match(out, /Launch plan \/ Group/); assert.match(out, /Payment \/ Session/); } finally { Object.assign(useApp.getInitialState(), { topics: was }); }
+});
+
+const academy = DESIGNS.find((d) => d.id === 'academy')!;
+test('Academy: what waits lies on top as one card that says how many there are, and it can be answered there', () => {
+  place('/'); withState({ open: [card('c1', 'Pay the invoice?'), card('c2', 'Keep the old plan?')].map((c) => ({ ...c, topicId: 't:1' })) }, () => {
+    const out = frame(academy); const deck = out.split('<section class="deck"')[1].split('</section>')[0]; assert.equal(deck.match(/<article/g)?.length, 1); assert.match(plain(deck), /Review.*Later.*2 waiting/); assert.match(deck, /aria-expanded="false" aria-label="Show all 2"/);
+  });
+  withState({ open: [] }, () => assert.ok(!frame(academy).includes('class="deck"')));
+});
+test('Academy: progress has a number only when Hermes keeps a list', () => {
+  place('/'); withState({ topics: [topic('t:2', 'Meta Ads', { turn: 'working', plan: { done: 3, total: 4 } }), topic('t:4', 'Lead', { turn: 'working' })] }, () => {
+    const out = frame(academy); const on = rowOf(out, 't:2'); assert.match(on, /aria-valuemax="4" aria-valuenow="3"/); assert.equal(on.match(/data-done/g)?.length, 3); assert.match(plain(on), /3 of 4/); const open = rowOf(out, 't:4'); assert.match(open, /role="progressbar"/); assert.ok(!open.includes('aria-valuenow'), 'no number is made up');
+  });
 });

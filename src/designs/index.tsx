@@ -7,12 +7,13 @@ import { attempt, useApp } from '../lib/store.ts';
 import { Sheet } from '../ui/kit.tsx';
 import { glass } from './glass.tsx';
 import { crew } from './crew/index.tsx';
+import { academy } from './academy/index.tsx';
 import { room } from './room/index.tsx';
 import type { Frame } from './nav.ts';
 
 /** One whole look for the app: its frame, its pages and its colours. To add one, make a folder and put it in the list below. Pages left out are Glass's. */
 export interface Design { id: string; name: string; line: string; /** A small drawing of its home page. */ Preview: ComponentType; Frame: ComponentType<Frame>; Inbox?: ComponentType; Today?: ComponentType; More?: ComponentType }
-export const DESIGNS: Design[] = [room, glass, crew];
+export const DESIGNS: Design[] = [room, glass, crew, academy];
 export const useDesign = () => { const id = useDesignId(); return DESIGNS.find((d) => d.id === id) ?? room; };
 
 const save = (id: string) => api<Settings>('/api/settings', { method: 'PATCH', json: { design: id } }).then((r) => { if (due() === id) setDue(''); useApp.setState((s) => (s.me ? { me: { ...s.me, settings: { ...s.me.settings, design: id } } } : {})); return r; });

@@ -24,7 +24,7 @@ export function Crowd({ id, size }: { id: string; size: number }) {
   const all = useApp((s) => s.topics?.find((t) => t.id === id)?.group?.members); const who = useApp((s) => s.turns[id]?.group?.who); const some = all?.slice(0, 3) ?? [];
   return <span className="crowd" data-n={some.length} style={{ width: size, height: size }} aria-hidden="true">{some.map((m) => <span key={m.id}><Tiny id={m.id} name={m.name} size={Math.round(size * (some.length > 2 ? 0.56 : 0.64))} busy={who?.some((w) => w.id === m.id)} /></span>)}</span>;
 }
-const SIZES: Record<string, [number, number]> = { room: [56, 38], crew: [44, 32] };
+const SIZES: Record<string, [number, number]> = { room: [56, 38], crew: [44, 32], academy: [50, 38] };
 export const Mark = memo(function Mark({ id, name, small }: { id: string; name: string; small?: boolean }) {
   const design = useDesignId(); const Own = usePart('Mark'); if (id.startsWith('group:')) return <span className={small ? 'mark s' : 'mark'}><Crowd id={id} size={(SIZES[design] ?? [42, 32])[small ? 1 : 0]} /></span>; if (Own) return <Own id={id} name={name} small={small} />;
   const Icon = symbol(name, id.startsWith('bot:')); const size = small ? 23 : 27;

@@ -34,7 +34,7 @@ const E = encodeURIComponent; const DAY = 864e5;
 
 // One list of bots for the whole page: every head on it asks who looks like what, and the computer should be asked once.
 let team: Bot[] | null = null; let tried = false; let asked = ''; const told = new Set<() => void>(); const hear = (f: () => void) => { told.add(f); return () => { told.delete(f); }; };
-function useBots() {
+export function useBots() {
   const tick = useApp((s) => (s.me ? `${s.botTick}:${s.synced}` : ''));
   useEffect(() => { if (!tick) { team = null; tried = false; asked = ''; return; } if (asked === tick) return; asked = tick; api<Bot[]>('/api/bots').then((b) => { team = b; }, () => { if (asked === tick) asked = ''; }).finally(() => { tried = true; told.forEach((f) => f()); }); }, [tick]);
   return useSyncExternalStore(hear, () => team, () => team);
@@ -42,13 +42,13 @@ function useBots() {
 const NONE: Record<string, string> = {}; let casting: { key: unknown[]; all: Map<string, Look> } | null = null;
 function useAll() { useBots(); const topics = useApp((s) => s.topics); const known = useApp((s) => s.me?.settings.heads) ?? NONE; const key = [topics?.map((t) => `${t.id} ${t.name} ${t.lockedTo}`).join('|'), team, known]; if (!casting || casting.key.some((k, i) => k !== key[i])) casting = { key, all: cast(topics ?? [], team?.map((b) => b.id), known) }; return casting.all; }
 /** Who looks like what. Everyone keeps one head everywhere in the app. */
-function useCast() { const all = useAll(); return (id: string): Look => all.get(id) ?? (id.startsWith('bot:') ? 'general' : 'hermes'); }
+export function useCast() { const all = useAll(); return (id: string): Look => all.get(id) ?? (id.startsWith('bot:') ? 'general' : 'hermes'); }
 /** A head given for the first time is kept on the computer, so it is the same on the phone and stays when others come and go. */
-function useKeep() {
+export function useKeep() {
   const all = useAll(); const topics = useApp((s) => s.topics); const known = useApp((s) => s.me?.settings.heads); const signed = useApp((s) => !!s.me && s.synced > 0); /* not from what the phone remembers */ const sent = useRef(''); const ready = signed && tried && team && topics?.length;
   useEffect(() => { if (!ready) return; const heads = fresh(all, topics, known); const key = Object.keys(heads).join(); if (!key || sent.current === key) return; sent.current = key; api<Settings>('/api/settings', { method: 'PATCH', json: { heads } }).then((r) => useApp.setState((s) => (s.me ? { me: { ...s.me, settings: r } } : {})), () => { sent.current = ''; }); }, [ready, all, known]);
 }
-const late = (id: string) => [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
+export const late = (id: string) => [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
 
 const Wing = () => <svg className="wing" viewBox="0 0 57 37" fill="currentColor" aria-hidden="true"><path d="M0 0C5 4.2 10 5 16 5H40C50 5 57 12 57 21S50 37 40 37H31C27 37 25 34.5 25 31H37.5a2 2 0 0 0 0-4H22C17.5 27 14 24.5 12.5 20.5H37.5a2 2 0 0 0 0-4H17C8 16.5 2 10 0 0Z" /></svg>;
 /** The little mark after the slash: is this a bot, or a chat with one? */
@@ -56,10 +56,10 @@ export const Kind = ({ bot, word }: { bot?: boolean; word?: string }) => <span c
 const Say = ({ children }: { children: string }) => <p className="ask">{children}</p>;
 
 const KINDS: Record<string, LucideIcon> = { image: Image, video: Play, audio: AudioLines };
-type Filed = NonNullable<Topic['file']>;
+export type Filed = NonNullable<Topic['file']>;
 /** Names made up by a machine say nothing, so those files go by what they are. */
 export const fileName = (f: Pick<Filed, 'name' | 'kind'>) => { const base = f.name.replace(/\.[a-z0-9]{1,5}$/i, ''); const odd = /generated|^[0-9a-f-]{16,}$|^(img|image|photo|screenshot)[_-]/i.test(base); return odd ? ({ image: 'Picture', video: 'Video', audio: 'Audio' }[f.kind] ?? 'File') : f.name.replace(/-[0-9a-f]{12,}(?=\.[a-z0-9]+$)/i, ''); };
-function Chip({ f, open }: { f: Filed; open: (f: Filed) => void }) {
+export function Chip({ f, open }: { f: Filed; open: (f: Filed) => void }) {
   const I = KINDS[f.kind] ?? FileText; const pic = f.kind === 'image' && !/svg/.test(f.mime); const [, stem, ext] = fileName(f).match(/^(.*?)(\.[a-z0-9]{1,5})?$/i)!;
   return <button className="filed" data-pic={pic || undefined} aria-label={`Open ${f.name}`} onClick={() => open(f)}>{pic ? <Thumb id={f.id} w={120} onBad={(el) => { el.style.visibility = 'hidden'; }} /> : <I size={20} strokeWidth={1.8} />}<span><b className="clip">{stem}</b>{ext}</span></button>;
 }
@@ -75,9 +75,9 @@ function One({ t, crowd = t?.kind === 'group' ? t.id : undefined, look, mood, fr
 }
 const canWait = (c: Card) => c.state === 'open' || c.state === 'late' || c.state === 'failed';
 /** What a card says in one line. One that may or may not have gone out says so before anything else. */
-const words = (c: Card) => (c.state === 'unknown' ? `Not confirmed: ${c.title}` : c.state === 'failed' ? `Did not work: ${c.title}` : c.state === 'working' ? `On it: ${c.title}` : c.title);
+export const words = (c: Card) => (c.state === 'unknown' ? `Not confirmed: ${c.title}` : c.state === 'failed' ? `Did not work: ${c.title}` : c.state === 'working' ? `On it: ${c.title}` : c.title);
 /** The sheet keeps the card they tapped, even if another one takes its place in the row meanwhile. */
-const Answer = ({ c, more = 0, review, at = '/inbox' }: { c: Card; more?: number; review?: () => void; at?: string }) => { const [later, setLater] = useState<Card | null>(null); return <>{c.state !== 'working' && <button className="btn" data-v="primary" data-s="sm" aria-label={`Review ${c.title}`} onClick={review ?? (() => go(`${at}?card=${E(c.id)}`))}>Review</button>}{canWait(c) && <button className="btn" data-v="line" data-s="sm" aria-label={`Later, ${c.title}`} onClick={() => setLater(c)}>Later</button>}{more > 0 && <a className="sm more" {...link(at)}>{more} more</a>}{later && <Snooze card={later} onClose={() => setLater(null)} />}</>; };
+export const Answer = ({ c, more = 0, review, at = '/inbox' }: { c: Card; more?: number; review?: () => void; at?: string }) => { const [later, setLater] = useState<Card | null>(null); return <>{c.state !== 'working' && <button className="btn" data-v="primary" data-s="sm" aria-label={`Review ${c.title}`} onClick={review ?? (() => go(`${at}?card=${E(c.id)}`))}>Review</button>}{canWait(c) && <button className="btn" data-v="line" data-s="sm" aria-label={`Later, ${c.title}`} onClick={() => setLater(c)}>Later</button>}{more > 0 && <a className="sm more" {...link(at)}>{more} more</a>}{later && <Snooze card={later} onClose={() => setLater(null)} />}</>; };
 const kindOf = (t?: Topic) => (t?.kind === 'group' ? 'Group' : undefined); const crowdOf = (id?: string | null) => (id?.startsWith('group:') ? id : undefined);
 function Session({ t, look, held, here, open }: { t: Topic; look: Look; held: Card[]; here: boolean; open: (f: Filed) => void }) {
   const says = useSays(t); const c = held[0]; const busy = t.turn === 'working'; const isBot = t.kind === 'bot' || t.kind === 'dm'; const file = t.file && Date.now() - t.file.at < 2 * DAY ? t.file : null; const plan = t.plan;
