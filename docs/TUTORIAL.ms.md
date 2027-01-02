@@ -96,7 +96,7 @@ Pastikan Tailscale hidup. Lepas tu buka alamat yang Hermes hantar. Jangan terus 
 2. Tekan **Sign in with Tailscale**.
 3. Buka menu Chrome dan tekan **Add to Home screen**.
 
-Untuk dua-dua, pergi More, Settings, lepas tu **Turn on** di bahagian Notifications. Kau juga boleh pasang Face ID atau passkey di situ.
+Untuk dua-dua, pergi More, Settings, lepas tu **Turn on** di bahagian Notifications. Kau juga boleh pasang Face ID atau passkey di situ, dan PIN lock kalau ada orang lain guna peranti tu juga.
 
 Buat sekali je untuk setiap peranti. Lepas tu app ingat.
 

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Card, HookEvent, LinkState, LiveEvent, LiveTurn, Me, Message, TimelineItem, TimelinePage, Topic } from '../../shared/types.ts';
 import { holds } from '../../shared/pa.ts';
 import { api } from './api.ts';
+import { followLock, isShut } from './lock.ts';
 import { forgetQuotes } from './draft.ts';
 import { clearAlerts } from './push.ts';
 import { keepPage, keepStart, openShelf, pageOf, pathOf, readPage, readRest, readStart, wipeShelf } from './shelf.ts';
@@ -107,7 +108,7 @@ export async function restore(topicId: string | null) {
   setTimeout(() => void readRest(), 600);
 }
 /** The computer has said they are signed in: from now on things may be kept. */
-export function signedIn(me: Me) { openShelf(); set({ me, signedOut: false }); }
+export function signedIn(me: Me) { openShelf(); followLock(me.lock); set({ me, signedOut: false }); }
 export function forgetPhone() { era++; last = 0; /* The next sign in starts from nothing, not from where this one stopped. */ warmed.clear(); set({ feeds: {}, turns: {}, topics: null, open: null, synced: 0 }); forgetQuotes(); void wipeShelf(); }
 let saving: ReturnType<typeof setTimeout> | undefined;
 useApp.subscribe((s, was) => { if (!s.me || !s.synced || (s.me === was.me && s.topics === was.topics)) return; clearTimeout(saving); saving = setTimeout(() => { const n = get(); if (n.me && n.synced) keepStart({ me: n.me, topics: n.topics }); }, 800); (saving as { unref?: () => void }).unref?.(); });
@@ -195,7 +196,7 @@ export async function resync() {
 }
 let es: EventSource | null = null; let last = 0; let beat = 0;
 export function connect() {
-  es?.close(); beat = Date.now();
+  if (isShut()) return; es?.close(); beat = Date.now();
   es = new EventSource(`/api/live${last ? `?from=${last}` : ''}`);
   es.onmessage = (m) => { beat = Date.now(); last = Number(m.lastEventId) || last; apply(JSON.parse(m.data)); };
   es.addEventListener('ping', () => { beat = Date.now(); });

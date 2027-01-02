@@ -261,6 +261,9 @@ Whoever is signed in to this app can talk to your Hermes, and your Hermes can ac
 - With **Sign in with Tailscale**, your Tailscale account is the key to the app. Do not share that account, and turn on two-step sign-in where you made it, such as Google. Your other devices get an alert when a new one signs in.
 - Lost a phone? Remove it in two places: in the app under More, Settings, and on [Tailscale's admin page](https://login.tailscale.com/admin/machines). If you remove it only in the app, it can sign in again.
 - Do other people use the computer Hermes runs on, or do you run programs there you do not trust? Then set `tailscaleSignIn` to `false` and use codes. The app hears from Tailscale who is asking, and another program on the same computer could pretend to be Tailscale.
+- Does someone else get your phone or computer in their hands at times? Turn on **PIN lock** under More, Settings, Lock. Hermes then asks for 4 digits each time it is opened on that device. **Auto-lock**, the switch below it, also locks it after a time without use. Both are off until you turn them on.
+- A device that signs in with Tailscale while another one has a PIN asks for that same PIN, so signing in again is no way round it. Forgot it? Ask your Hermes for a sign-in code. Alerts still show on a locked device: turn off **Show message text** to keep names and amounts out of them.
+- The PIN is for this app only. It does not replace the lock of your phone.
 - The app does not take passwords or keys in a chat. The vault page saves them straight into Hermes' own vault and never shows them again.
 - Your messages stay in Hermes' own database. The app keeps its own data in `.hermes-pwa` in your home folder.
 

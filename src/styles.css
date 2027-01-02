@@ -366,6 +366,27 @@ dialog.sheet > .toasts { padding: 0; } @media (max-width: 899px) { dialog.sheet 
 .door { position: relative; height: var(--vh, 100dvh); color: var(--on-sky); } .door > div:not(.scene) { position: relative; min-height: 100%; display: grid; grid-template-rows: minmax(250px, 42%) auto; justify-items: center; padding: 0 16px calc(var(--bot) + 24px); } .door h1 { color: var(--ink); font-family: var(--title); font-size: 2.75rem; font-weight: 600; letter-spacing: -0.025em; align-self: end; padding-bottom: 24px; }
 .door form { width: 100%; max-width: 420px; display: grid; gap: 14px; padding: 22px 20px; border-radius: 30px; background: var(--float); color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge), var(--lift); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); align-self: start; } .door .field { background: var(--fill); border-color: transparent; }
 
+/* ---- locked ----
+   Over everything, and what lies under it cannot be seen: not through it, and not in the picture iOS takes of the app as they leave. */
+:root:is([data-shut], [data-away]) :is(#root, dialog:not(.lockup)) { opacity: 0 !important; transition: none !important; animation: none !important; }
+.lockup { position: fixed; inset: 0; width: 100%; height: var(--vh, 100dvh); max-width: none; max-height: none; margin: 0; border: 0; padding: 0; overflow: hidden; outline: none; background: var(--ground); color: var(--ink); user-select: none; -webkit-user-select: none; } .lockup::backdrop { background: none; }
+.lockup[data-going] { pointer-events: none; animation: lockgo 240ms var(--ease) both; } @keyframes lockgo { to { opacity: 0; scale: 1.035; } }
+.lockup.lockup.lockup > .scroll { position: relative; z-index: 1; height: 100%; min-height: 0; padding: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: stretch; }
+/* Whoever stands at the door stands in what the keys leave free. */
+.locktop { position: relative; min-height: 0; overflow: hidden; } .lockup .locktop > * { inset: 0 !important; height: auto !important; min-height: 0; padding: calc(var(--top) * 0.6) 0 0 !important; display: flex !important; justify-content: center; align-items: center; } @media (max-height: 700px) { .locktop > * > * { scale: 0.74 !important; } } @media (max-height: 600px) { .locktop > * > * { scale: 0.56 !important; margin-inline: -18px; } .lockup.lockup .scene canvas { translate: 0 -76px; height: calc(100% + 76px); } }
+.lockpad { display: grid; justify-items: center; gap: 6px; padding: 20px 16px calc(var(--bot) + 12px); }
+.pin { display: grid; justify-items: center; } .pinask { font-size: var(--t-lg); font-weight: 650; letter-spacing: -0.014em; line-height: 1.25; text-align: center; }
+.pindots { display: flex; gap: 20px; margin: 20px 0 10px; } .pindots i { width: 15px; height: 15px; border-radius: 50%; box-shadow: inset 0 0 0 1.75px var(--muted); transition: background 120ms, scale 220ms var(--ease); } .pindots i[data-on] { background: currentColor; box-shadow: none; scale: 1.12; }
+.pindots[data-no] { color: var(--bad); animation: pinno 380ms var(--ease); } .pindots[data-no] i:not([data-on]) { box-shadow: inset 0 0 0 1.75px currentColor; } @keyframes pinno { 20% { translate: -11px; } 45% { translate: 9px; } 70% { translate: -5px; } }
+.pin[data-busy] .pindots { animation: pinwait 900ms 350ms ease-in-out infinite alternate; } @keyframes pinwait { to { opacity: 0.35; } }
+.pinsay { min-height: 1.45em; margin-bottom: 14px; font-size: var(--t-sm); font-weight: 600; color: var(--bad-ink); text-align: center; text-wrap: balance; }
+.pinkeys { --key: clamp(56px, 9.2dvh, 76px); display: grid; grid-template-columns: repeat(3, var(--key)); gap: clamp(8px, 1.6dvh, 14px) 24px; } .pinkeys button { width: var(--key); height: var(--key); border-radius: 50%; display: grid; place-items: center; font-size: 1.75rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; background: var(--fill); touch-action: none; transition: background 260ms, color 260ms, scale 200ms var(--ease); }
+.pinkeys button:active { background: var(--go); color: var(--on-go); scale: 0.94; transition-duration: 0ms, 0ms, 90ms; } .pinkeys button:focus-visible { border-radius: 50%; } .pinkeys [data-k='back'] { background: none; } .pinkeys button:disabled { opacity: 0.38; cursor: default; } .pinkeys [data-k='back']:disabled { opacity: 0; }
+@media (hover: hover) { .pinkeys button:not(:disabled, :active):hover { background: color-mix(in oklab, var(--fill), var(--ink) 9%); } }
+.sheet .pin { padding-top: 4px; } .pinnote { text-align: center; text-wrap: balance; margin-top: 18px; }
+.locklost { grid-row: 1 / -1; align-self: center; justify-self: center; width: 100%; max-width: 452px; padding: calc(var(--top) + 20px) 16px calc(var(--bot) + 20px); } .locklost h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; } .locklost form { max-width: none; } .locklost .btn { min-height: 50px; } .locklost [role='alert'] { color: var(--bad-ink); font-weight: 600; } .locklost .field { font-size: var(--t-lg); letter-spacing: 0.12em; min-height: 54px; user-select: text; -webkit-user-select: text; }
+@media (prefers-reduced-motion: reduce) { .lockup[data-going] { animation-name: lockgo0; } .pindots[data-no] { animation: none; } } @keyframes lockgo0 { to { opacity: 0; } }
+
 /* ---- today ---- */
 .hello { color: var(--on-sky); padding: calc(var(--top) + 6px) var(--gut) 4px; } .hello p { color: var(--on-sky-soft); padding: 1px 6px 0; font-weight: 500; }
 .today-pad { padding-top: 114px; }

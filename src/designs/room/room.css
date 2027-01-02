@@ -168,3 +168,5 @@
 @media (max-width: 350px) { [data-design='room'] { .wing { display: none; } .room-home > .bar { gap: 4px; } .rdock { grid-template-columns: 62px minmax(0, 1fr); gap: 7px; inset-inline: 8px; } .rdock::before { inset-inline: -8px; } .rdock a { font-size: 0.75rem; } .one { column-gap: 11px; } } }
 /* Standing still, a part-filled bar would read as an amount. */
 @media (prefers-reduced-motion: reduce) { [data-design='room'] .going[data-open] i { width: 100%; opacity: 0.4; } }
+/* locked: the heads in the dark, the keys in the light */
+[data-design='room'] .lockup { background: var(--night); .lockpad { background: var(--ground); padding-top: 24px; } .locklost { align-self: stretch; max-width: none; display: grid; align-content: center; justify-items: center; background: var(--ground); > form { width: 100%; max-width: 420px; } } }

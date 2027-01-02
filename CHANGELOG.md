@@ -2,6 +2,13 @@
 
 The Update page in the app shows these points. Newest first, one line each, in words anyone understands.
 
+## 0.10.0
+
+- PIN lock: Hermes can ask for 4 digits each time it is opened on this device. It is off until you turn it on under More, Settings, Lock.
+- Auto-lock is a second switch there. It locks Hermes by itself: at once when you leave it, or after 1, 5 or 30 minutes without use. Never in the middle of a call.
+- While it is locked, alerts still arrive and nothing you sent is lost. Five wrong tries cost a wait.
+- Forgot the PIN? A sign-in code from your Hermes takes it off, and so does Face ID or a passkey if you set one up.
+
 ## 0.9.1
 
 - Academy has its own robots. Every chat and bot gets a glossy helmet with live lime eyes, and Hermes has silver wings that beat while it works. A chat is the same character in Common Room and in Academy.

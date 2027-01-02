@@ -11,6 +11,7 @@ import { fetchShell, restart } from './lib/shell.ts';
 import { expected, forgetUpdate, updatedTo, useUpdateState } from './lib/update.ts';
 import { refreshPush } from './lib/push.ts';
 import { talking } from './lib/voice.ts';
+import { forgetLock, useLock } from './lib/lock.ts';
 import type { Me } from '../shared/types.ts';
 import { followDesign, useDesign, type Design } from './designs/index.tsx';
 import { Bar, Empty, forgetPages, offer, Screen, Toasts, warm } from './ui/kit.tsx';
@@ -33,6 +34,7 @@ import { Plugins } from './screens/Plugins.tsx';
 import { Update } from './screens/Update.tsx';
 import { Call } from './screens/Call.tsx';
 import { Welcome } from './screens/Welcome.tsx';
+import { Lock } from './screens/Lock.tsx';
 
 startDesign();
 const NAMES: Record<string, string> = { inbox: 'Needs you', today: 'Today', files: 'Files', more: 'More', crons: 'Schedule', bots: 'Bots', events: 'Alerts', pa: 'PA', usage: 'Usage', settings: 'Settings', vault: 'Vault', update: 'Update', plugins: 'Plugins', marketplace: 'Plugins', search: 'Search', archive: 'Old chat' };
@@ -55,7 +57,12 @@ function Over({ on, children }: { /** There is a page under it. */ on: boolean; 
   useEffect(() => { const el = ref.current!; return () => { if (document.querySelector('.app')) sink(el); }; }, []);
   return <div ref={ref} className="over">{children}</div>;
 }
+/** Behind the lock the app stays as it was, unseen, so nothing they were busy with is lost. Opened anew and still locked, there is nothing behind it yet. */
 export function App() {
+  const shut = useLock((s) => s.shut); const begun = useRef(false); if (!shut) begun.current = true;
+  return <>{begun.current && <Inside />}<Lock /></>;
+}
+function Inside() {
   const real = useHere(); const wide = useWide(); const me = useApp((s) => s.me); const out = useApp((s) => s.signedOut); const linkState = useApp((s) => s.link); const waiting = useApp((s) => s.open?.filter(holds).length ?? 0); const fresh = useApp((s) => s.newBuild && !s.homeBar); const updating = useUpdateState(expected); const topics = useApp((s) => s.topics); const [down, setDown] = useState(''); const D = useDesign(); const Door = usePart('Door');
   const all = useMemo(() => pages(D), [D]); const Page = useMemo(() => function Page({ url }: { url: string }) { const [a, id] = partsOf(url); return all[a]?.(id, url) ?? null; }, [all]);
   // An icon shortcut says only "call Hermes"; which chat that is depends on what is here. During a call they are still on the page they called from.
@@ -64,7 +71,9 @@ export function App() {
   // Back: everything where it was, before anything is painted.
   const room = useRef(() => {}); useLayoutEffect(() => { room.current(); hold(); }, [real]);
   const enter = () => api<Me>('/api/me').then((m) => { signedIn(m); setDown(''); applyTheme(m.settings.theme); connect(); void refreshPush(m.vapidKey); setTimeout(() => void warm('today', () => api('/api/today')).then(warmFiles), 1500); if (location.pathname === '/pair') go('/', true); const now = updatedTo(); if (now && now === m.version) offer(`Updated to ${now}`, 'What is new', () => go('/update')); }, (e) => { if (e instanceof ApiFail && e.status === 401) useApp.setState({ signedOut: true }); else { setDown(e.message); if (useApp.getState().me) useApp.setState({ link: 'offline' }); } });
-  useEffect(() => { whenSignedOut(() => { disconnect(); forgetPages(); forgetUpdate(); forgetStays(); forgetPhone(); useApp.setState({ signedOut: true, me: null }); }); void enter(); const h = (e: MessageEvent) => { if (e.data?.type !== 'open') return; const to = fromAlert(e.data.url, talking.topic); if ('go' in to) go(to.go); else if ('stay' in to) go(to.stay, true); else offer('This is about something else.', 'End call and open', () => go(to.ask, true)); }; navigator.serviceWorker?.addEventListener('message', h); return () => navigator.serviceWorker?.removeEventListener('message', h); }, []);
+  useEffect(() => { whenSignedOut(() => { forgetLock(); disconnect(); forgetPages(); forgetUpdate(); forgetStays(); forgetPhone(); useApp.setState({ signedOut: true, me: null }); }); void enter(); const h = (e: MessageEvent) => { if (e.data?.type !== 'open') return; const to = fromAlert(e.data.url, talking.topic); if ('go' in to) go(to.go); else if ('stay' in to) go(to.stay, true); else offer('This is about something else.', 'End call and open', () => go(to.ask, true)); }; navigator.serviceWorker?.addEventListener('message', h); return () => navigator.serviceWorker?.removeEventListener('message', h); }, []);
+  // While it is locked the computer sends this device nothing. What was missed comes in when it opens.
+  const shut = useLock((s) => s.shut); const was = useRef(shut); useEffect(() => { if (shut === was.current) return; was.current = shut; if (shut) disconnect(); else if (useApp.getState().me) connect(); }, [shut]);
   useEffect(() => { if (!down) return; const t = setInterval(() => void enter(), 4000); return () => clearInterval(t); }, [down]);
   // A design picked on another device arrives here too.
   const design = me?.settings.design; useEffect(() => { if (design) followDesign(design); }, [design, path]);

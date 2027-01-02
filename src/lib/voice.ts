@@ -3,6 +3,7 @@ import { hold } from './shell.ts';
 import { micName, openMic } from './mic.ts';
 import { isIOS } from './push.ts';
 export interface Recorder { stop(): Promise<Blob>; cancel(): void; level(): number; /** What it records from. */ mic: string; /** The one that was picked, if that did not open. */ missed: string; /** Nothing but silence so far, and at least this many tenths of a second of it. */ silent(least?: number): boolean }
+/** How many voice notes are being recorded right now. */ export const taping = { n: 0 };
 const hushed = new WeakMap<Blob, string>();
 /** The microphone a recording came from, if it holds no sound at all. */
 export const silentFrom = (b: Blob) => hushed.get(b) ?? null;
@@ -14,9 +15,9 @@ export async function record(still: () => boolean = () => true): Promise<Recorde
   const { stream, missed } = await openMic({ echoCancellation: true, noiseSuppression: true });
   if (!still()) { stream.getTracks().forEach((t) => t.stop()); return null; }
   const type = formats(navigator.userAgent).find((t) => MediaRecorder.isTypeSupported(t)); const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-  const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(1000); const m = meter(stream); const free = hold(); const mic = micName(stream.getAudioTracks()[0]?.label ?? '') || 'the microphone';
+  const parts: Blob[] = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(1000); const m = meter(stream); const free = hold(); taping.n++; let on = true; const mic = micName(stream.getAudioTracks()[0]?.label ?? '') || 'the microphone';
   let peak = 0; let heard = 0; const ear = setInterval(() => { const p = m.peak(); if (p === null) return; heard++; peak = Math.max(peak, p); }, 100); const silent = (least = 20) => heard >= least && peak < HUSH;
-  const end = () => { clearInterval(ear); free(); stream.getTracks().forEach((t) => t.stop()); m.close(); };
+  const end = () => { clearInterval(ear); free(); if (on) taping.n--; on = false; stream.getTracks().forEach((t) => t.stop()); m.close(); };
   let done = false; // a finished note must survive the screen letting go of it
   return { level: m.level, mic, missed, silent, cancel() { if (done) return; done = true; rec.onstop = null; if (rec.state !== 'inactive') rec.stop(); end(); }, stop: () => new Promise((ok) => { done = true; rec.onstop = () => { const b = new Blob(parts, { type: rec.mimeType || 'audio/mp4' }); if (silent()) hushed.set(b, mic); end(); ok(b); }; if (rec.state === 'inactive') rec.onstop(new Event('stop')); else rec.stop(); }) };
 }

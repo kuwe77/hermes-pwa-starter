@@ -70,14 +70,14 @@ export async function build(opts: { dbFile?: string; connect?: boolean; call?: (
   // Hooks carry their own signatures, so they sit in front of the device check.
   hooks.registerIngest(app, () => ctx);
   auth.register(app);
-  app.use('/api/*', auth.guard);
+  app.use('/api/*', auth.guard); auth.lock.register(app);
 
   const base = { db, bus, gw, settings, cards, files, push, audit };
   const chat = createChat(app, base, opts.call, opts.rooms ?? (opts.connect === false ? null : () => new GatewayLink(undefined, true)));
   const ctx: Ctx & { cards: typeof cards } = { ...base, topics: chat };
 
   const updates = update.register(app, ctx);
-  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get(), here: copiesHere(c), version: updates.version, update: updates.next() }));
+  app.get('/api/me', (c) => c.json({ device: auth.describe(c.var.device), build: latest(), link: gw.state, vapidKey: push.vapidKey(), settings: settings.get(), lock: auth.lock.view(c.var.device.id), here: copiesHere(c), version: updates.version, update: updates.next() }));
   app.patch('/api/settings', async (c) => c.json(settings.set(cleanSettings(await body(c)))));
   app.get('/api/live', (c) => streamSSE(c, async (s) => {
     const from = Number(c.req.header('last-event-id') || c.req.query('from') || 0);

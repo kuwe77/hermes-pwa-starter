@@ -7,6 +7,7 @@ import type { Device } from '../shared/types.ts';
 import type { Ctx, Env } from './ctx.ts';
 import { body } from './body.ts';
 import { HttpError } from './cards.ts';
+import { createLock } from './lock.ts';
 import { ORIGINS, PUBLIC_ORIGIN, TAILSCALE_LOGIN } from './config.ts';
 
 export const COOKIE = 'hermes_pwa';
@@ -86,6 +87,8 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
   const putCookie = (c: C, site: string, token: string) => setCookie(c, COOKIE, token, { httpOnly: true, secure: site.startsWith('https:'), sameSite: 'Strict', path: '/', maxAge: SESSION_MS / 1000 });
 
   const streams = new Map<string, Set<() => void>>();
+  const cut = (id: string) => { for (const end of streams.get(id) ?? []) end(); streams.delete(id); };
+  const lock = createLock(db, audit, now, cut);
   /** Live streams outlast the check at their start, so removing a device has to cut them. */
   function tether(c: C, deviceId: string) {
     if (!c.res.body || !c.res.headers.get('content-type')?.startsWith('text/event-stream')) return;
@@ -106,6 +109,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
       row.last_seen_at = now();
       putCookie(c, site, getCookie(c, COOKIE)!);
     }
+    lock.check(c, row.id);
     c.set('device', toDevice(row, row.id));
     await next();
     tether(c, row.id);
@@ -121,8 +125,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
   function revoke(id: string): boolean {
     if (!q.revoke.run(now(), id).changes) return false;
     db.prepare('DELETE FROM push_subs WHERE device_id=?').run(id);
-    for (const cut of streams.get(id) ?? []) cut();
-    streams.delete(id);
+    lock.drop(id); cut(id);
     return true;
   }
 
@@ -160,6 +163,8 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
       if (c.req.header('origin') !== PUBLIC_ORIGIN) throw new HttpError(403, 'That request came from another site', 'bad_origin');
       if (tailscale(c, site) !== 'owner') { audit(null, 'tailscale.refused'); throw new HttpError(403, 'This device is not signed in to the same Tailscale account as the computer. Sign in there with the same account, or use a code.', 'other_account'); }
       const here = current(c); const id = here?.id ?? signIn(c, site, b.name, false); audit(id, 'tailscale.login');
+      // The same phone counts as a new device in another browser, or once its data is cleared. That must not be a way round a PIN.
+      if (!here) lock.inherit(id);
       if (!here) deps.joined?.((q.byId.get(id) as unknown as Row).name);
       return c.json({ ok: true });
     });
@@ -173,7 +178,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
         throw new HttpError(400, 'That code is wrong or has run out. Ask your Hermes for a new one in Telegram.', 'bad_code');
       }
       // Already signed in: keep the session, its passkey and its alerts.
-      audit(current(c)?.id ?? signIn(c, boundary(c), b.name, false), 'pair');
+      const here = current(c); if (here) lock.forgot(here.id); audit(here?.id ?? signIn(c, boundary(c), b.name, false), 'pair');
       return c.json({ ok: true });
     });
 
@@ -210,7 +215,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
       if (!r?.verified || !db.prepare('UPDATE passkeys SET counter=? WHERE id=?').run(r.authenticationInfo.newCounter, k.id).changes) throw badPasskey();
       const here = current(c);
       const id = here?.id ?? signIn(c, site, b.name, true);
-      if (here) q.fresh.run(now(), here.id);
+      if (here) { q.fresh.run(now(), here.id); lock.forgot(here.id); }
       // A passkey whose device signed out belongs to whoever used it last, so removing that device removes it.
       if (!q.byId.get(k.device_id)) db.prepare('UPDATE passkeys SET device_id=? WHERE id=?').run(id, k.id);
       audit(id, here ? 'passkey.confirmed' : 'passkey.login');
@@ -235,7 +240,7 @@ export function createAuth(db: DatabaseSync, audit: Ctx['audit'], deps: { now?: 
   }
 
   const describe = (device: Device): Device => { const r = q.byId.get(device.id) as Row | undefined; return r ? toDevice(r, device.id) : device; };
-  return { register, guard, describe };
+  return { register, guard, describe, lock };
 }
 
 /** The browser helper's result, sent bare or as {credential, name}. */

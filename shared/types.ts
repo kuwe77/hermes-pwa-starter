@@ -1,5 +1,6 @@
 /** The contract between the server and the app. Both sides import from here and nowhere else. Times are epoch ms. */
 
+import type { Lock } from './lock.ts';
 import type { Re } from './reply.ts';
 /** `pa` is the PA's own chat. In a list it opens the PA page. */
 export type TopicKind = 'topic' | 'dm' | 'app' | 'pa' | 'bot' | 'group';
@@ -233,5 +234,5 @@ export type LiveEvent =
   | { type: 'settings'; settings: Settings }
   | { type: 'update'; version: string | null };
 
-export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings; /** The page is open on the computer this runs on, and that can copy a video for it. */ here?: boolean; /** The version that runs. */ version: string; /** A newer one that is ready. */ update: string | null }
+export interface Me { device: Device; build: string; link: LinkState; vapidKey: string; settings: Settings; /** The PIN lock of this device, if it has one. */ lock?: Lock | null; /** The page is open on the computer this runs on, and that can copy a video for it. */ here?: boolean; /** The version that runs. */ version: string; /** A newer one that is ready. */ update: string | null }
 export interface ApiError { error: string; code: string }
